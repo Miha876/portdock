@@ -36,7 +36,8 @@ pub fn update_project(state: State<'_, AppState>, project: Project) -> Result<Pr
 }
 
 #[tauri::command]
-pub fn delete_project(state: State<'_, AppState>, id: String) -> Result<()> {
+pub async fn delete_project(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.runtime.stop(&id).await?;
     state.store.delete(&id)
 }
 
@@ -77,3 +78,4 @@ pub fn draft_from_detection(path: String, d: StackDetection, port: u16, name: Op
         auto_start: false,
     }
 }
+
