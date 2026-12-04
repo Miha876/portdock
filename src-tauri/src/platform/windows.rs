@@ -1,0 +1,158 @@
+use super::Listener;
+use crate::error::{AppError, Result};
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::NetworkManagement::IpHelper::{
+    GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID, MIB_TCPROW_OWNER_PID,
+    MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const AF_INET: u32 = 2;
+const AF_INET6: u32 = 23;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+
+/// Fetch a raw owner-PID TCP table into a byte buffer.
+fn tcp_table(af: u32) -> Result<Vec<u8>> {
+    let mut size: u32 = 0;
+    let mut buf: Vec<u8> = Vec::new();
+    for _ in 0..5 {
+        let ptr = if buf.is_empty() { None } else { Some(buf.as_mut_ptr() as *mut _) };
+        let rc = unsafe { GetExtendedTcpTable(ptr, &mut size, false, af, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+        match rc {
+            0 => return Ok(buf),
+            ERROR_INSUFFICIENT_BUFFER => buf = vec![0u8; size as usize + 512],
+            e => return Err(AppError::msg(format!("GetExtendedTcpTable failed: {e}"))),
+        }
+    }
+    Err(AppError::msg("GetExtendedTcpTable: buffer kept growing"))
+}
+
+pub fn listeners() -> Result<Vec<Listener>> {
+    let mut out: Vec<Listener> = Vec::new();
+
+    let buf = tcp_table(AF_INET)?;
+    if buf.len() >= std::mem::size_of::<u32>() {
+        unsafe {
+            let table = buf.as_ptr() as *const MIB_TCPTABLE_OWNER_PID;
+            let n = (*table).dwNumEntries as usize;
+            let rows = std::slice::from_raw_parts((*table).table.as_ptr() as *const MIB_TCPROW_OWNER_PID, n);
+            for r in rows {
+                let ip = std::net::Ipv4Addr::from(u32::from_be(r.dwLocalAddr));
+                out.push(Listener {
+                    port: u16::from_be(r.dwLocalPort as u16),
+                    pid: r.dwOwningPid,
+                    addr: ip.to_string(),
+                });
+            }
+        }
+    }
+
+    let buf = tcp_table(AF_INET6)?;
+    if buf.len() >= std::mem::size_of::<u32>() {
+        unsafe {
+            let table = buf.as_ptr() as *const MIB_TCP6TABLE_OWNER_PID;
+            let n = (*table).dwNumEntries as usize;
+            let rows = std::slice::from_raw_parts((*table).table.as_ptr() as *const MIB_TCP6ROW_OWNER_PID, n);
+            for r in rows {
+                let ip = std::net::Ipv6Addr::from(r.ucLocalAddr);
+                out.push(Listener {
+                    port: u16::from_be(r.dwLocalPort as u16),
+                    pid: r.dwOwningPid,
+                    addr: ip.to_string(),
+                });
+            }
+        }
+    }
+
+    out.sort_by(|a, b| (a.port, a.pid, &a.addr).cmp(&(b.port, b.pid, &b.addr)));
+    out.dedup();
+    Ok(out)
+}
+
+pub fn kill_tree(pid: u32) -> Result<()> {
+    let out = std::process::Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    // 128 = process not found: already gone, which is fine.
+    if out.status.code() == Some(128) || text.contains("not found") {
+        return Ok(());
+    }
+    Err(AppError::msg(format!("taskkill failed for PID {pid}: {}", text.trim())))
+}
+
+struct Job(HANDLE);
+// The handle is a process-wide kernel object used only through thread-safe Win32 calls.
+unsafe impl Send for Job {}
+unsafe impl Sync for Job {}
+
+fn job() -> Option<&'static Job> {
+    static JOB: OnceLock<Option<Job>> = OnceLock::new();
+    JOB.get_or_init(|| unsafe {
+        let h = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            h,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+        .ok()?;
+        Some(Job(h))
+    })
+    .as_ref()
+}
+
+pub fn bind_to_app_lifetime(pid: u32) {
+    let Some(job) = job() else { return };
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) {
+            let _ = AssignProcessToJobObject(job.0, h);
+            let _ = windows::Win32::Foundation::CloseHandle(h);
+        }
+    }
+}
+
+pub fn find_browser() -> Option<PathBuf> {
+    let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_default();
+    let pf = std::env::var("ProgramFiles").unwrap_or_default();
+    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    [
+        format!(r"{pf86}\Microsoft\Edge\Application\msedge.exe"),
+        format!(r"{pf}\Microsoft\Edge\Application\msedge.exe"),
+        format!(r"{pf}\Google\Chrome\Application\chrome.exe"),
+        format!(r"{pf86}\Google\Chrome\Application\chrome.exe"),
+        format!(r"{local}\Google\Chrome\Application\chrome.exe"),
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .find(|p| p.is_file())
+}
+
+pub fn open_path_or_url(target: &str) -> Result<()> {
+    // explorer.exe takes the target as a single argument, so no shell metacharacter injection.
+    std::process::Command::new("explorer.exe").arg(target).creation_flags(CREATE_NO_WINDOW).spawn()?;
+    Ok(())
+}
+
+pub fn shell_command(command_line: &str) -> tokio::process::Command {
+    let mut c = tokio::process::Command::new("cmd");
+    // raw_arg keeps the user's quoting intact instead of re-escaping it.
+    c.raw_arg("/D /S /C").raw_arg(format!("\"{command_line}\""));
+    c.creation_flags(CREATE_NO_WINDOW);
+    c
+}
