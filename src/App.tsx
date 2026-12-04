@@ -1,3 +1,4 @@
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect } from "react";
 import { ConsoleDrawer } from "./components/ConsoleDrawer";
 import { LibraryView } from "./components/LibraryView";
@@ -48,18 +49,29 @@ export default function App() {
   if (!ready) return <div className="grid h-full place-items-center text-muted">{t("loading")}</div>;
 
   return (
-    <div className="shell">
-      <Sidebar />
-      <main className="main">
-        <div key={view} className="view-enter flex min-h-0 flex-1 flex-col">
-          {view === "library" && <LibraryView />}
-          {view === "radar" && <RadarView />}
-          {view === "settings" && <SettingsView />}
-        </div>
-        <ConsoleDrawer />
-      </main>
-      <ProjectPanel />
-      <Toasts />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="shell">
+        <Sidebar />
+        <main className="main">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={view}
+              className="flex min-h-0 flex-1 flex-col"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {view === "library" && <LibraryView />}
+              {view === "radar" && <RadarView />}
+              {view === "settings" && <SettingsView />}
+            </motion.div>
+          </AnimatePresence>
+          <ConsoleDrawer />
+        </main>
+        <ProjectPanel />
+        <Toasts />
+      </div>
+    </MotionConfig>
   );
 }

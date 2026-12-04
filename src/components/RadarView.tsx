@@ -1,4 +1,5 @@
 import { ArrowDownToLine, ExternalLink, OctagonX, RefreshCw, Search } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -120,11 +121,21 @@ export function RadarView() {
                     : t("radarEmptyHttp")}
             </div>
           )}
-          {rows.map((e) => {
-            const inLibrary = projects.some((p) => p.port === e.port);
-            const managed = e.managedBy !== null;
-            return (
-              <div key={key(e)} className={`tr body ${fresh.has(key(e)) ? "row-new" : ""}`} role="row">
+          <AnimatePresence initial={false}>
+            {rows.map((e) => {
+              const inLibrary = projects.some((p) => p.port === e.port);
+              const managed = e.managedBy !== null;
+              return (
+                <motion.div
+                  key={key(e)}
+                  layout="position"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className={`tr body ${fresh.has(key(e)) ? "row-new" : ""}`}
+                  role="row"
+                >
                 <span className="mono font-semibold">:{e.port}</span>
                 <span>
                   {managed ? (
@@ -174,9 +185,10 @@ export function RadarView() {
                     />
                   )}
                 </span>
-              </div>
+              </motion.div>
             );
           })}
+          </AnimatePresence>
         </div>
       </div>
     </>

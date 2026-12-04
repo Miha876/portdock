@@ -1,4 +1,5 @@
 import { ArrowRightLeft, ExternalLink, FolderOpen, ImageOff, Pencil, Play, RotateCw, Square, Terminal } from "lucide-react";
+import { motion } from "motion/react";
 import { useState } from "react";
 import { formatBytes, formatUptime, shortPath } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -7,20 +8,28 @@ import type { Project, Status } from "../lib/types";
 import { isActive, useStore } from "../store";
 import { ConfirmButton, StatusDot } from "./ui";
 
-function Thumb({ p, status }: { p: Project; status: Status }) {
+function Thumb({
+  p, status, onAction,
+}: { p: Project; status: Status; onAction: () => void }) {
   const { t, statusLabel } = useT();
   const thumb = useStore((s) => s.thumbs[p.id]);
   const busy = useStore((s) => s.thumbBusy[p.id]);
-  const openConsole = useStore((s) => s.openConsole);
   const [loadedSrc, setLoadedSrc] = useState("");
   const src = thumb ? thumbUrl(thumb) : "";
 
+  const reachable = status === "running" || status === "external";
+  const cta = reachable
+    ? { label: t("btnOpen"), icon: <ExternalLink size={14} />, primary: false, aria: `${t("btnOpen")} ${p.name}` }
+    : status === "stopped"
+      ? { label: t("btnStart"), icon: <Play size={13} fill="currentColor" />, primary: true, aria: `${t("btnStart")} ${p.name}` }
+      : { label: t("tipConsole"), icon: <Terminal size={14} />, primary: false, aria: t("openConsoleAria", { name: p.name }) };
+
   return (
-    <button className="thumb" onClick={() => openConsole(p.id)} aria-label={t("openConsoleAria", { name: p.name })}>
+    <button className="thumb" onClick={onAction} aria-label={cta.aria}>
       {!thumb && (
         <div className="thumb-empty">
           <ImageOff size={20} strokeWidth={1.6} />
-          <span>{status === "running" || status === "external" ? t("capturingPreview") : t("noPreviewYet")}</span>
+          <span>{reachable ? t("capturingPreview") : t("noPreviewYet")}</span>
         </div>
       )}
       {thumb && (
@@ -30,6 +39,11 @@ function Thumb({ p, status }: { p: Project; status: Status }) {
         />
       )}
       {(status === "starting" || busy) && <div className="thumb-scan" />}
+      <div className="thumb-hover" aria-hidden="true">
+        <span className={`thumb-cta ${cta.primary ? "primary" : ""}`}>
+          {cta.icon} {cta.label}
+        </span>
+      </div>
       <div className="thumb-overlay">
         <span className="pill">
           <StatusDot status={status} />
@@ -59,9 +73,27 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
   const reachable = status === "running" || status === "external";
   const url = `http://localhost:${p.port}`;
 
+  const onThumbClick = () => {
+    if (reachable) {
+      api.openInBrowser(url).catch((e) => toast(errorMessage(e), "error"));
+    } else if (status === "stopped") {
+      startProject(p.id);
+    } else {
+      openConsole(p.id);
+    }
+  };
+
   return (
-    <article className="card card-enter" data-status={status} style={{ ["--i" as string]: Math.min(index, 8) }}>
-      <Thumb p={p} status={status} />
+    <motion.article
+      layout
+      className="card"
+      data-status={status}
+      initial={{ opacity: 0, y: 10, scale: 0.985 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={{ duration: 0.24, delay: Math.min(index, 6) * 0.03, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <Thumb p={p} status={status} onAction={onThumbClick} />
       <div className="card-body">
         <div className="flex items-baseline gap-2">
           <h3 className="card-name m-0 min-w-0 flex-1" title={p.name}>{p.name}</h3>
@@ -158,6 +190,6 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
           <Pencil size={15} />
         </button>
       </div>
-    </article>
+    </motion.article>
   );
 }

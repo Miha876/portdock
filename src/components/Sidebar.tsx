@@ -1,4 +1,5 @@
 import { LayoutGrid, Radar, Settings } from "lucide-react";
+import { motion } from "motion/react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore, type View } from "../store";
 
@@ -42,16 +43,29 @@ export function Sidebar() {
         <span className="text-[15px] font-bold tracking-tight">PortDock</span>
       </div>
       <div className="grid gap-0.5">
-        {items.map(({ view: v, label, icon: Icon, keys }) => (
-          <button
-            key={v} className="nav-item" aria-current={view === v ? "page" : undefined}
-            onClick={() => setView(v)} title={`${label} (Ctrl+${keys})`}
-          >
-            <Icon size={16} strokeWidth={1.9} />
-            <span className="flex-1">{label}</span>
-            {v === "radar" && siteCount > 0 && <span className="chip tnum">{siteCount}</span>}
-          </button>
-        ))}
+        {items.map(({ view: v, label, icon: Icon, keys }) => {
+          const selected = view === v;
+          return (
+            <button
+              key={v}
+              className="nav-item"
+              aria-current={selected ? "page" : undefined}
+              onClick={() => setView(v)}
+              title={`${label} (Ctrl+${keys})`}
+            >
+              {selected && (
+                <motion.span
+                  layoutId="nav-active-pill"
+                  className="nav-pill"
+                  transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                />
+              )}
+              <Icon size={16} strokeWidth={1.9} />
+              <span className="flex-1">{label}</span>
+              {v === "radar" && siteCount > 0 && <span className="chip tnum">{siteCount}</span>}
+            </button>
+          );
+        })}
       </div>
       <div className="mt-auto grid gap-1 px-2 pt-3 text-[12px] text-muted">
         <div className="flex items-center gap-2">

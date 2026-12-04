@@ -1,4 +1,5 @@
 import { Plus, Search } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore } from "../store";
@@ -111,7 +112,9 @@ export function LibraryView() {
           <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q })}</p>
         ) : (
           <div className="card-grid">
-            {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
+            <AnimatePresence mode="popLayout">
+              {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
+            </AnimatePresence>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowRightLeft, Copy, Eraser, Play, RotateCw, Square, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatBytes, formatTime, formatUptime, stripAnsi } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -61,7 +62,17 @@ export function ConsoleDrawer() {
   const active = isActive(rawStatus);
 
   return (
-    <section className={`drawer ${id ? "open" : ""}`} style={{ height }} aria-label={t("consoleAria")} aria-hidden={!id}>
+    <AnimatePresence>
+      {id && (
+        <motion.section
+          className="drawer"
+          style={{ height }}
+          aria-label={t("consoleAria")}
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "100%" }}
+          transition={{ type: "spring", stiffness: 420, damping: 38 }}
+        >
       <div className="drawer-grip" onPointerDown={startDrag} />
       <div className="flex h-10 flex-none items-center gap-3 border-b border-line px-4">
         {project && (
@@ -164,12 +175,23 @@ export function ConsoleDrawer() {
             </div>
           ))}
         </div>
-        {detached && (
-          <button className="btn btn-sm swap absolute bottom-3 right-5 shadow-lg" onClick={toBottom}>
-            <ArrowDown size={13} /> {t("btnLatest")}
-          </button>
-        )}
+        <AnimatePresence>
+          {detached && (
+            <motion.button
+              className="btn btn-sm absolute bottom-3 right-5 shadow-lg"
+              initial={{ opacity: 0, y: 8, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.94 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              onClick={toBottom}
+            >
+              <ArrowDown size={13} /> {t("btnLatest")}
+            </motion.button>
+          )}
+        </AnimatePresence>
       </div>
-    </section>
+        </motion.section>
+      )}
+    </AnimatePresence>
   );
 }

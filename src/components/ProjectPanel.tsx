@@ -1,10 +1,11 @@
 import { FolderOpen, Plus, Search, Trash2, Wand2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
 import { api, errorMessage, pickFolder } from "../lib/ipc";
 import type { Project, ProjectDraft, ProjectKind, StackDetection } from "../lib/types";
 import { useStore, type PanelState } from "../store";
-import { ConfirmButton, Field, Segmented, Switch, useDelayedUnmount } from "./ui";
+import { ConfirmButton, Field, Segmented, Switch } from "./ui";
 
 interface Form {
   name: string; path: string; kind: ProjectKind; command: string; port: string;
@@ -235,20 +236,38 @@ export function ProjectPanel() {
   const { t } = useT();
   const panel = useStore((s) => s.panel);
   const openPanel = useStore((s) => s.openPanel);
-  const { mounted, shown } = useDelayedUnmount(panel !== null, 340);
-  const [last, setLast] = useState<PanelState | null>(panel);
   const [key, setKey] = useState(0);
   useEffect(() => {
-    if (panel) { setLast(panel); setKey((k) => k + 1); }
+    if (panel) setKey((k) => k + 1);
   }, [panel]);
-  if (!mounted || !last) return null;
   const close = () => openPanel(null);
   return (
-    <>
-      <div className={`scrim ${shown ? "in" : ""}`} onClick={close} />
-      <aside className={`panel ${shown ? "in" : ""}`} role="dialog" aria-label={t("panelAria")}>
-        <PanelContent key={key} panel={last} onClose={close} />
-      </aside>
-    </>
+    <AnimatePresence>
+      {panel && (
+        <>
+          <motion.div
+            key="scrim"
+            className="scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={close}
+          />
+          <motion.aside
+            key="panel"
+            className="panel"
+            role="dialog"
+            aria-label={t("panelAria")}
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ type: "spring", stiffness: 420, damping: 38 }}
+          >
+            <PanelContent key={key} panel={panel} onClose={close} />
+          </motion.aside>
+        </>
+      )}
+    </AnimatePresence>
   );
 }

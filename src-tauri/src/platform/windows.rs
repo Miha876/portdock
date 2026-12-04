@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
 use windows::Win32::NetworkManagement::IpHelper::{
     GetExtendedTcpTable, MIB_TCP6TABLE_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
     TCP_TABLE_OWNER_PID_LISTENER,
@@ -78,6 +79,28 @@ pub fn listeners() -> Result<Vec<Listener>> {
     Ok(out)
 }
 
+/// Decode Windows console tool output (which uses the system OEM codepage, e.g. CP866 on RU Windows).
+fn decode_oem(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return String::new();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    unsafe {
+        let len = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
+        if len <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        let mut wide = vec![0u16; len as usize];
+        let written = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut wide));
+        if written <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        String::from_utf16_lossy(&wide[..written as usize])
+    }
+}
+
 pub fn kill_tree(pid: u32) -> Result<()> {
     let out = std::process::Command::new("taskkill")
         .args(["/T", "/F", "/PID", &pid.to_string()])
@@ -86,9 +109,13 @@ pub fn kill_tree(pid: u32) -> Result<()> {
     if out.status.success() {
         return Ok(());
     }
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     // 128 = process not found: already gone, which is fine.
-    if out.status.code() == Some(128) || text.contains("not found") {
+    if out.status.code() == Some(128) {
+        return Ok(());
+    }
+    let text = format!("{}{}", decode_oem(&out.stdout), decode_oem(&out.stderr));
+    let low = text.to_lowercase();
+    if low.contains("not found") || low.contains("не найден") {
         return Ok(());
     }
     Err(AppError::msg(format!("taskkill failed for PID {pid}: {}", text.trim())))
