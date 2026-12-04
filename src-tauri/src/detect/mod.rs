@@ -129,7 +129,7 @@ mod python {
     use super::*;
 
     pub fn detect(path: &Path, base: &StackDetection) -> Option<StackDetection> {
-        let entry = ["manage.py", "app.py", "main.py"].into_iter().find(|f| path.join(f).is_file())?;
+        let entry = ["manage.py", "app.py", "main.py", "server.py"].into_iter().find(|f| path.join(f).is_file())?;
         let stem = entry.trim_end_matches(".py");
         let mut text = std::fs::read_to_string(path.join(entry)).unwrap_or_default();
         text.push_str(&std::fs::read_to_string(path.join("requirements.txt")).unwrap_or_default());
@@ -141,6 +141,8 @@ mod python {
             ("fastapi", format!("python -m uvicorn {stem}:app --port {{PORT}}"), 8000)
         } else if text.contains("flask") {
             ("flask", format!("python -m flask --app {stem} run --port {{PORT}}"), 5000)
+        } else if entry == "server.py" {
+            ("python", "python server.py".to_string(), 8000)
         } else {
             ("python", "python -m http.server {PORT}".to_string(), 8000)
         };

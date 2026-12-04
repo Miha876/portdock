@@ -2,89 +2,101 @@
 
 **A lightweight local port manager and visual launcher for web projects.**
 
-Think "Docker Desktop for local web projects, without Docker": a fast native Rust + Tauri v2 desktop app (~10 MB binary, minimal RAM) that discovers active local HTTP servers, lets you add any local web project in one click, manage start/stop/restart with live logs and resource stats, and preview every site with an automatically captured 16:10 thumbnail.
+[![License: MIT](https://img.shields.io/badge/License-MIT-f2a93b.svg)](LICENSE)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8D8.svg)](https://v2.tauri.app/)
+[![Rust](https://img.shields.io/badge/Rust-2021-DEA584.svg)](https://www.rust-lang.org/)
+[![Installer Size](https://img.shields.io/badge/Windows%20installer-2.4%20MB-4cc38a.svg)](#installation)
 
-<!-- Replace with a recorded demo GIF before tagging v0.1.0 -->
-![PortDock demo placeholder](docs/demo.gif)
+![PortDock demo](docs/demo.gif)
 
 ---
 
+## Why PortDock?
+
+Running a handful of local web projects usually means juggling terminal tabs, guessing which port is occupied (`netstat -ano` + `taskkill`), or spinning up heavy Docker Desktop containers just to serve a Vite app or static site.
+
+| | PortDock | Docker Desktop | Manual terminals + `netstat` |
+|---|---|---|---|
+| **Footprint** | ~6.3 MB binary (~2.4 MB NSIS installer), minimal RAM | GBs of RAM + VM overhead | Zero, but messy fast |
+| **Setup** | Pick a folder — auto-detects stack & free port | Write `Dockerfile` & `compose.yml` | Remember commands & ports |
+| **Visual preview** | Automatic 16:10 live site thumbnails | None | None |
+| **Orphaned processes** | Killed via Windows Job Object + process tree | Container-scoped | Stranded `node`/`python` processes |
+| **External servers** | Radar discovers & lets you **Take over** or kill | Only sees containers | Manual PID lookup |
+
 ## Features
 
-- **Port Radar**
-  - Natively enumerates listening local TCP ports (IPv4 & IPv6) via OS APIs (`GetExtendedTcpTable` on Windows), resolving PID, process name, executable path, and memory usage.
-  - Probes `127.0.0.1:<port>` with a short HTTP timeout to separate real web servers from system services and extracts `<title>`.
-  - Kill a process tree in one click (two-step confirmation) or import a running server directly into your Library.
-- **Visual Project Library**
-  - Add any folder via the native file dialog (`Ctrl+N`) with automatic stack detection:
-    - **Static HTML** (`index.html`) — served directly in-process by an embedded `axum` static server on `127.0.0.1`.
-    - **Node.js** (`package.json`) — detects Vite, Next.js, Astro, Nuxt, CRA, and lockfile runner (`npm` / `pnpm` / `yarn`) with script selection and automatic port forwarding.
-    - **Python** (`manage.py`, `app.py`, `main.py`) — detects Django, FastAPI (`uvicorn`), Flask, or falls back to `python -m http.server`.
-    - **Custom** — any shell command with `{PORT}` placeholder and custom environment variables.
-  - Automatic 16:10 site thumbnails captured in the background via headless Edge/Chrome once a server answers over HTTP, cached locally with a manual refresh button.
-- **Process Supervision, Stats & Logs**
-  - Start, stop, restart, open in browser, or open folder from cards, the console drawer, or the system tray.
-  - Live per-project status (`Starting` -> `Running` / `Stopped` / `Crashed`), uptime, CPU %, and RAM (aggregated across the full process tree via `sysinfo`).
-  - Resizable slide-up log console streaming `stdout` / `stderr` in real time with ANSI stripping, copy, and clear.
-  - Clean shutdown on exit: Windows Job Object (`KILL_ON_JOB_CLOSE`) plus full process-tree termination (`taskkill /T /F`) so no orphaned `node` or `python` processes are left behind.
-- **System Tray & Single Instance**
-  - Tray icon with quick per-project Start / Stop / Restart / Open actions and optional close-to-tray behavior.
+- **Visual Project Library** — Add any folder (`Ctrl+N`) with automatic stack detection for **Static HTML** (served in-process via embedded Rust `axum`), **Node.js** (Vite, Next.js, Astro, Nuxt, CRA with `npm`/`pnpm`/`yarn` lockfile detection), **Python** (Django, FastAPI, Flask, or stdlib HTTP), or any custom command.
+- **Interactive 16:10 Site Thumbnails** — Automatically captured in the background via headless Edge/Chrome once a server responds over HTTP, cached locally, with hover-to-open/start and one-click refresh.
+- **Smart Port Radar** — Natively scans listening TCP ports (IPv4 & IPv6), probes HTTP status and `Content-Type` to separate real websites from desktop background services, and lets you filter by **Websites / All HTTP / All ports**, kill a process tree, or import into your Library.
+- **External Process Detection & Takeover** — If a project's port is already running outside PortDock, the card shows **External** with PID & RAM, letting you open it, stop it, or **Take over** (stop external + restart inside PortDock).
+- **Live Logs, Stats & System Tray** — Real-time `stdout`/`stderr` slide-up console, live uptime / CPU / RAM across the process tree, tray menu with quick Start/Stop/Restart/Open, close-to-tray, Dark/Light themes, and **English / Russian** localization.
 
-## Tech Stack
+## Screenshots
 
-- **Core / Backend:** Rust, Tauri v2, Tokio, Axum (`tower-http`), `sysinfo`, `reqwest` (rustls), `windows` Win32 APIs, `serde`.
-- **Frontend:** Vite, React, TypeScript, Tailwind CSS v4, Zustand, Lucide icons.
-- **Target OS:** Windows 10/11 for v0.1 (cross-platform `platform/` module structure ready for macOS and Linux).
+| Project Library & Live Console | Smart Port Radar |
+|---|---|
+| ![PortDock Library and Console](docs/screenshot-library.png) | ![PortDock Radar](docs/screenshot-radar.png) |
 
-## Building from Source
+## Installation
 
-### Prerequisites (Windows)
+### Download from Releases (Windows 10/11)
 
+Download `PortDock_0.1.0_x64-setup.exe` (~2.4 MB) from the [Releases](../../releases) page and run the installer.
+
+### Build from Source
+
+**Prerequisites (Windows):**
 - [Node.js](https://nodejs.org/) 20+
-- [Rust](https://rustup.rs/) (stable MSVC toolchain)
+- [Rust](https://rustup.rs/) stable (`x86_64-pc-windows-msvc`)
 - Visual Studio 2022 Build Tools (Desktop development with C++)
 - Microsoft Edge WebView2 (preinstalled on Windows 10/11)
-
-### Development
 
 ```bash
 git clone https://github.com/portdock/portdock.git
 cd portdock
 npm install
-npm run tauri dev
+npm run tauri dev      # Run in development mode
+npm run tauri build    # Build release binary + NSIS installer
 ```
 
-To iterate on the UI in a regular browser with mock data (no Rust rebuild required):
+To preview the UI in a regular browser with mock data (no Rust rebuild required):
 
 ```bash
 npm run dev
 ```
 
-### Tests & Lint
+## Try it in 5 seconds with `examples/`
 
-```bash
-cd src-tauri
-cargo test
-cargo clippy --all-targets
-cd ..
-npx tsc --noEmit
-npm run build
+The repository includes two tiny zero-dependency demo projects so you can test PortDock immediately:
+
+- [`examples/static-demo/`](examples/static-demo/index.html) — Add this folder to test PortDock's built-in Rust static server (`axum`), automatic thumbnail capture, and one-click browser launch.
+- [`examples/python-demo/`](examples/python-demo/server.py) — Add this folder to test external process supervision, `PORT` forwarding, live stdout logs, CPU/RAM stats, and clean process-tree shutdown.
+
+## Architecture
+
+```text
+portdock/
+├── src/                      # React + TypeScript + Tailwind v4 + Zustand + motion/react
+│   ├── components/           # Sidebar, LibraryView, ProjectCard, RadarView, ConsoleDrawer, ProjectPanel, SettingsView
+│   └── lib/                  # Typed Tauri IPC wrappers, i18n (EN/RU), formatters
+├── src-tauri/src/
+│   ├── config/               # Atomic JSON config store & schema (%APPDATA%/dev.portdock.app/config.json)
+│   ├── detect/               # Stack auto-detection (Static, Node/Vite/Next, Python/FastAPI/Flask/Django)
+│   ├── platform/             # OS abstraction (Windows: GetExtendedTcpTable, Job Object, OEM taskkill; unix.rs stub)
+│   ├── radar/                # Concurrent TCP listener scanner + HTTP HTML/status/<title> probe
+│   ├── runtime/              # Process supervisor, batched log ring buffer, sysinfo tree stats
+│   ├── static_server.rs      # Embedded axum + tower-http static file server on 127.0.0.1
+│   ├── thumbs/               # Serialized headless Edge/Chrome screenshot capture & cache
+│   └── tray.rs               # Dynamic localized system tray menu
+├── examples/                 # Ready-to-run Static HTML & Python demos
+└── docs/                     # Design tokens (DESIGN.md), demo.gif, screenshots
 ```
 
-### Production Build (NSIS Installer)
+Security & permissions: Tauri capabilities are locked down to the minimum required (`dialog:allow-open`, window controls, and `$APPCACHE/thumbs/**` asset scope). All process spawning, tree termination, and file I/O stay strictly inside validated Rust commands.
 
-```bash
-npm run tauri build
-```
+## Contributing
 
-The standalone executable and NSIS installer are generated under `src-tauri/target/release/` and `src-tauri/target/release/bundle/nsis/`.
-
-## Configuration
-
-Settings and projects are stored atomically as JSON in your app data directory:
-
-- Windows: `%APPDATA%\dev.portdock.app\config.json`
-- Thumbnail cache: `%LOCALAPPDATA%\dev.portdock.app\thumbs\`
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines, especially if you'd like to help implement `src-tauri/src/platform/unix.rs` for macOS and Linux.
 
 ## License
 
