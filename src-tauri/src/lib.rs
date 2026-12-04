@@ -2,6 +2,8 @@ mod config;
 mod platform;
 mod sys;
 mod error;
+mod events;
+mod radar;
 
 pub fn run() {
     tauri::Builder::default()
@@ -16,4 +18,5 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running PortDock");
 }
+
 
