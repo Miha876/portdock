@@ -2,8 +2,8 @@
 name = "portdock"
 version = "0.1.0"
 description = "Lightweight local port manager and visual launcher for web projects"
-authors = ["PortDock contributors"]
-license = "MIT"
+authors = ["Miha876"]
+license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"
 
 [lib]
