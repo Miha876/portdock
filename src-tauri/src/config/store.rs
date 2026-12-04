@@ -43,10 +43,6 @@ impl ConfigStore {
         Ok(())
     }
 
-    pub fn snapshot(&self) -> Config {
-        self.cfg.lock().unwrap().clone()
-    }
-
     pub fn projects(&self) -> Vec<Project> {
         self.cfg.lock().unwrap().projects.clone()
     }

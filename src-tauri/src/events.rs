@@ -9,6 +9,7 @@ pub fn emit<T: serde::Serialize>(e: &Emitter, name: &str, payload: &T) {
     }
 }
 
+#[cfg(test)]
 pub fn noop() -> Emitter {
     Arc::new(|_, _| {})
 }
