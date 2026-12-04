@@ -22,6 +22,7 @@ export const api = {
   importRadarEntry: (port: number, pid: number) => invoke<Project>("import_radar_entry", { port, pid }),
   startProject: (id: string) => invoke<void>("start_project", { id }),
   stopProject: (id: string) => invoke<void>("stop_project", { id }),
+  stopAllProjects: () => invoke<void>("stop_all_projects"),
   restartProject: (id: string) => invoke<void>("restart_project", { id }),
   takeoverProject: (id: string) => invoke<void>("takeover_project", { id }),
   getAppInfo: () => invoke<AppInfo>("get_app_info"),

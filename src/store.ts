@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { api, errorMessage, on } from "./lib/ipc";
 import type {
-  AppInfo, LogLine, Project, RadarEntry, RuntimeInfo, Settings, Status, ThumbInfo,
+  AppInfo, LogLine, Project, RadarEntry, RuntimeInfo, Settings, Status, ThumbInfo, UpdateState,
 } from "./lib/types";
+import { INITIAL_UPDATE_STATE, runUpdateCheck, runUpdateInstall } from "./lib/updater";
 
 export type View = "library" | "radar" | "settings";
 export interface Toast { id: number; kind: "info" | "error"; text: string }
@@ -12,8 +13,9 @@ const LOG_CAP = 3000;
 const DEFAULT_SETTINGS: Settings = {
   radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
   browserPath: null, theme: "system", language: "system", startMinimized: false,
+  autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.1.0", gitHash: "dev", buildDate: "" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.2.0", gitHash: "dev", buildDate: "" };
 
 interface Store {
   ready: boolean;
@@ -30,6 +32,7 @@ interface Store {
   consoleHeight: number;
   panel: PanelState | null;
   toasts: Toast[];
+  update: UpdateState;
 
   init: () => Promise<void>;
   setView: (v: View) => void;
@@ -49,6 +52,8 @@ interface Store {
   reloadProjects: () => Promise<void>;
   rescan: () => Promise<void>;
   clearLogs: (id: string) => Promise<void>;
+  checkForUpdates: (silent?: boolean) => Promise<void>;
+  installUpdate: () => Promise<void>;
 }
 
 let toastSeq = 1;
@@ -75,6 +80,7 @@ export const useStore = create<Store>((set, get) => {
     projects: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
     settings: DEFAULT_SETTINGS,
     view: "library", consoleId: null, consoleHeight: 300, panel: null, toasts: [],
+    update: INITIAL_UPDATE_STATE,
 
     async init() {
       if (get().ready) return;
@@ -84,11 +90,18 @@ export const useStore = create<Store>((set, get) => {
       ]);
       const logs: Record<string, LogLine[]> = {};
       await Promise.all(projects.map(async (p) => { logs[p.id] = await api.getLogs(p.id); }));
+      const mergedSettings = { ...DEFAULT_SETTINGS, ...settings };
       set({
-        projects, settings: { ...DEFAULT_SETTINGS, ...settings }, radar, logs, appInfo, ready: true,
+        projects, settings: mergedSettings, radar, logs, appInfo, ready: true,
         runtime: Object.fromEntries(runtime.map((r) => [r.id, r])),
         thumbs: Object.fromEntries(thumbs.map((t) => [t.id, t])),
       });
+
+      if (mergedSettings.autoCheckUpdates) {
+        window.setTimeout(() => {
+          void get().checkForUpdates(true);
+        }, 2500);
+      }
 
       await on<RadarEntry[]>("radar://update", (radar) => set({ radar }));
       await on<RuntimeInfo>("runtime://status", (info) =>
@@ -207,6 +220,20 @@ export const useStore = create<Store>((set, get) => {
     async clearLogs(id) {
       await api.clearLogs(id);
       set((s) => ({ logs: { ...s.logs, [id]: [] } }));
+    },
+    async checkForUpdates(silent = false) {
+      const phase = get().update.phase;
+      if (phase === "checking" || phase === "downloading" || phase === "installing") return;
+      await runUpdateCheck(silent, (patch) =>
+        set((s) => ({ update: { ...s.update, ...patch } })),
+      );
+    },
+    async installUpdate() {
+      const { phase, version } = get().update;
+      if (!version || phase === "downloading" || phase === "installing") return;
+      await runUpdateInstall((patch) =>
+        set((s) => ({ update: { ...s.update, ...patch } })),
+      );
     },
   };
 });

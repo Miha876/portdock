@@ -1,3 +1,5 @@
+import { Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { Settings } from "../lib/types";
 import { useStore } from "../store";
@@ -28,9 +30,40 @@ export function SettingsView() {
   const { t } = useT();
   const settings = useStore((s) => s.settings);
   const appInfo = useStore((s) => s.appInfo);
+  const update = useStore((s) => s.update);
+  const checkForUpdates = useStore((s) => s.checkForUpdates);
+  const installUpdate = useStore((s) => s.installUpdate);
   const save = useStore((s) => s.saveSettings);
   const toast = useStore((s) => s.toast);
   const patch = (p: Partial<Settings>) => save({ ...settings, ...p });
+
+  const updateBusy =
+    update.phase === "checking" || update.phase === "downloading" || update.phase === "installing";
+  const updatePct =
+    update.total && update.total > 0
+      ? Math.min(100, Math.round((update.downloaded / update.total) * 100))
+      : null;
+  const canInstall =
+    Boolean(update.version) && (update.phase === "available" || update.phase === "error");
+
+  const updateStatusText = (() => {
+    switch (update.phase) {
+      case "checking":
+        return t("updateChecking");
+      case "up-to-date":
+        return t("updateUpToDate");
+      case "available":
+        return t("updateAvailable", { version: update.version ?? "" });
+      case "downloading":
+        return t("updateDownloading", { version: update.version ?? "" });
+      case "installing":
+        return t("updateInstalling");
+      case "error":
+        return update.error ?? t("settingUpdatesIdleHint");
+      default:
+        return t("settingUpdatesIdleHint");
+    }
+  })();
 
   return (
     <>
@@ -110,6 +143,87 @@ export function SettingsView() {
                 {[1, 2, 3, 5, 10, 30].map((n) => <option key={n} value={n}>{n} s</option>)}
               </select>
             </Row>
+          </Group>
+          <Group title={t("groupUpdates")}>
+            <Row title={t("settingAutoUpdateTitle")} hint={t("settingAutoUpdateHint")}>
+              <Switch
+                label={t("settingAutoUpdateTitle")}
+                checked={settings.autoCheckUpdates}
+                onChange={(autoCheckUpdates) => patch({ autoCheckUpdates })}
+              />
+            </Row>
+            <div className="py-3.5">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{t("settingUpdatesStatusTitle")}</div>
+                  <div
+                    className={`text-[12px] ${
+                      update.phase === "error"
+                        ? "text-err"
+                        : update.phase === "available"
+                          ? "text-text"
+                          : "text-muted"
+                    }`}
+                  >
+                    {updateStatusText}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={updateBusy}
+                    onClick={() => void checkForUpdates(false)}
+                  >
+                    <RefreshCw
+                      size={14}
+                      strokeWidth={2}
+                      className={update.phase === "checking" ? "spin" : ""}
+                    />
+                    {t("btnCheckUpdates")}
+                  </button>
+                  {canInstall && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void installUpdate()}
+                    >
+                      <Download size={14} strokeWidth={2} />
+                      {t("btnDownloadInstall")}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {(update.phase === "downloading" || update.phase === "installing") && (
+                <div className="mt-3">
+                  <div className="update-bar" role="progressbar" aria-valuenow={updatePct ?? undefined} aria-valuemin={0} aria-valuemax={100}>
+                    <div
+                      className={`update-bar-fill ${updatePct === null || update.phase === "installing" ? "indeterminate" : ""}`}
+                      style={
+                        update.phase === "installing"
+                          ? { width: "100%" }
+                          : updatePct !== null
+                            ? { width: `${updatePct}%` }
+                            : undefined
+                      }
+                    />
+                  </div>
+                  <div className="mono mt-1.5 flex items-center justify-between text-[11.5px] text-muted">
+                    <span className="flex items-center gap-1.5">
+                      {update.phase === "installing" && <LoaderCircle size={12} className="spin" />}
+                      {update.phase === "downloading"
+                        ? update.total
+                          ? `${formatBytes(update.downloaded)} / ${formatBytes(update.total)}`
+                          : formatBytes(update.downloaded)
+                        : t("updateInstalling")}
+                    </span>
+                    {update.phase === "downloading" && updatePct !== null && (
+                      <span className="tnum">{updatePct}%</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </Group>
           <Group title={t("groupAbout")}>
             <Row title={t("settingVersionTitle")} hint={t("settingVersionHint")}>

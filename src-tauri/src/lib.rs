@@ -21,6 +21,8 @@ use tauri::{Emitter, Manager};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -98,6 +100,7 @@ pub fn run() {
             commands::radar::import_radar_entry,
             commands::runtime::start_project,
             commands::runtime::stop_project,
+            commands::runtime::stop_all_projects,
             commands::runtime::restart_project,
             commands::runtime::takeover_project,
             commands::runtime::get_app_info,
