@@ -1,4 +1,4 @@
-import { LayoutGrid, Radar, Settings } from "lucide-react";
+import { ArrowUpCircle, Download, LayoutGrid, LoaderCircle, Radar, Settings } from "lucide-react";
 import { motion } from "motion/react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore, type View } from "../store";
@@ -29,6 +29,13 @@ export function Sidebar() {
   });
   const interval = useStore((s) => s.settings.radarIntervalSecs);
   const appInfo = useStore((s) => s.appInfo);
+  const update = useStore((s) => s.update);
+  const showUpdateBadge =
+    update.phase === "available" || update.phase === "downloading" || update.phase === "installing";
+  const updatePct =
+    update.total && update.total > 0
+      ? Math.min(100, Math.round((update.downloaded / update.total) * 100))
+      : null;
 
   const items: { view: View; label: string; icon: typeof Radar; keys: string }[] = [
     { view: "library", label: t("navLibrary"), icon: LayoutGrid, keys: "1" },
@@ -68,6 +75,33 @@ export function Sidebar() {
         })}
       </div>
       <div className="mt-auto grid gap-1 px-2 pt-3 text-[12px] text-muted">
+        {showUpdateBadge && update.version && (
+          <button
+            type="button"
+            className="update-pill mb-2"
+            onClick={() => setView("settings")}
+          >
+            {update.phase === "installing" ? (
+              <LoaderCircle size={14} strokeWidth={2} className="spin shrink-0" />
+            ) : update.phase === "downloading" ? (
+              <Download size={14} strokeWidth={2} className="shrink-0" />
+            ) : (
+              <ArrowUpCircle size={14} strokeWidth={2} className="shrink-0" />
+            )}
+            <span className="tnum truncate">
+              {update.phase === "installing"
+                ? t("sidebarUpdateInstalling")
+                : update.phase === "downloading"
+                  ? updatePct !== null
+                    ? t("sidebarUpdateDownloading", { pct: updatePct })
+                    : t("sidebarUpdateDownloadingRaw")
+                  : t("sidebarUpdateAvailable", { version: update.version })}
+            </span>
+            {update.phase === "downloading" && updatePct !== null && (
+              <span className="update-pill-bar" style={{ width: `${updatePct}%` }} />
+            )}
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <span className={`dot ${running > 0 ? "dot-running" : ""}`} />
           <span className="tnum">{t("runningCount", { n: running })}</span>

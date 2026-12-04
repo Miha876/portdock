@@ -22,6 +22,7 @@ pub struct Settings {
     pub theme: String,
     pub language: String,
     pub start_minimized: bool,
+    pub auto_check_updates: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +35,7 @@ impl Default for Settings {
             theme: "system".into(),
             language: "system".into(),
             start_minimized: false,
+            auto_check_updates: true,
         }
     }
 }

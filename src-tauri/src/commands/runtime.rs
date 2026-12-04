@@ -41,6 +41,14 @@ pub async fn stop_project(state: State<'_, AppState>, id: String) -> Result<()> 
 }
 
 #[tauri::command]
+pub async fn stop_all_projects(state: State<'_, AppState>) -> Result<()> {
+    let rt = state.runtime.clone();
+    tauri::async_runtime::spawn_blocking(move || rt.stop_all_blocking())
+        .await
+        .map_err(|e| AppError::msg(e.to_string()))
+}
+
+#[tauri::command]
 pub async fn restart_project(state: State<'_, AppState>, id: String) -> Result<()> {
     let p = project_of(&state, &id)?;
     state.runtime.restart(&p).await

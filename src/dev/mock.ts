@@ -103,6 +103,7 @@ export function installMock() {
     radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
     browserPath: null as string | null, theme: "dark" as "system" | "dark" | "light",
     language: "en" as "system" | "ru" | "en", startMinimized: false,
+    autoCheckUpdates: true,
   };
 
   mockIPC(
@@ -112,7 +113,7 @@ export function installMock() {
         case "list_projects": return projects;
         case "get_settings": return settings;
         case "set_settings": settings = a.settings; return settings;
-        case "get_app_info": return { version: "0.1.0", gitHash: "0664910", buildDate: "2026-12-04" };
+        case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05" };
         case "list_runtime": return Object.values(runtime);
         case "get_radar": case "scan_ports_now": return radar;
         case "list_thumbnails": return Object.values(thumbs);
@@ -147,6 +148,13 @@ export function installMock() {
         case "stop_project": {
           const cur = runtime[a.id];
           if (cur) { runtime[a.id] = { ...cur, status: "stopped", pid: null, cpu: 0, memBytes: 0, uptimeSecs: 0 }; emit("runtime://status", runtime[a.id]); }
+          return null;
+        }
+        case "stop_all_projects": {
+          for (const id of Object.keys(runtime)) {
+            runtime[id] = { ...runtime[id], status: "stopped", pid: null, cpu: 0, memBytes: 0, uptimeSecs: 0 };
+            emit("runtime://status", runtime[id]);
+          }
           return null;
         }
         case "refresh_thumbnail": return new Promise((res) => setTimeout(() => res({ ...(thumbs[a.id] ?? thumbs.a), id: a.id, ts: Date.now() }), 1200));

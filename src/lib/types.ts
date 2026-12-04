@@ -25,6 +25,7 @@ export interface Settings {
   theme: "system" | "dark" | "light";
   language: Language;
   startMinimized: boolean;
+  autoCheckUpdates: boolean;
 }
 
 export interface AppInfo {
@@ -81,4 +82,23 @@ export interface StackDetection {
   suggestedScript: string | null;
   suggestedPort: number;
   portEnvVar: string;
+}
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "available"
+  | "up-to-date"
+  | "downloading"
+  | "installing"
+  | "error";
+
+export interface UpdateState {
+  phase: UpdatePhase;
+  version: string | null;
+  date: string | null;
+  body: string | null;
+  downloaded: number;
+  total: number | null;
+  error: string | null;
 }

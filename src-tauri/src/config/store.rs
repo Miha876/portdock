@@ -206,5 +206,6 @@ mod tests {
         let p = s.get("x").unwrap();
         assert_eq!(p.port_env_var, "PORT");
         assert_eq!(s.settings().radar_interval_secs, 3);
+        assert!(s.settings().auto_check_updates);
     }
 }
