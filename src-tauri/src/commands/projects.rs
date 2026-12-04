@@ -4,7 +4,7 @@ use crate::error::{AppError, Result};
 use crate::platform;
 use crate::state::AppState;
 use std::path::Path;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub fn list_projects(state: State<'_, AppState>) -> Vec<Project> {
@@ -26,19 +26,27 @@ pub fn node_command_for_script(path: String, script: String) -> String {
 }
 
 #[tauri::command]
-pub fn add_project(state: State<'_, AppState>, draft: ProjectDraft) -> Result<Project> {
-    state.store.add(draft)
+pub fn add_project(app: AppHandle, state: State<'_, AppState>, draft: ProjectDraft) -> Result<Project> {
+    let p = state.store.add(draft)?;
+    crate::tray::refresh(&app);
+    Ok(p)
 }
 
 #[tauri::command]
-pub fn update_project(state: State<'_, AppState>, project: Project) -> Result<Project> {
-    state.store.update(project)
+pub fn update_project(app: AppHandle, state: State<'_, AppState>, project: Project) -> Result<Project> {
+    let p = state.store.update(project)?;
+    crate::tray::refresh(&app);
+    Ok(p)
 }
 
 #[tauri::command]
-pub async fn delete_project(state: State<'_, AppState>, id: String) -> Result<()> {
+pub async fn delete_project(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
     state.runtime.stop(&id).await?;
-    state.store.delete(&id)
+    state.store.delete(&id)?;
+    state.thumbs.remove(&id);
+    state.runtime.clear_logs(&id);
+    crate::tray::refresh(&app);
+    Ok(())
 }
 
 /// First port >= `from` that nobody listens on and no saved project claims.
@@ -78,4 +86,5 @@ pub fn draft_from_detection(path: String, d: StackDetection, port: u16, name: Op
         auto_start: false,
     }
 }
+
 

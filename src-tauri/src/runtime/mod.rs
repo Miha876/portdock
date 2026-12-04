@@ -161,6 +161,7 @@ impl Runtime {
             );
             self.log(&p.id, "system", format!("[portdock] serving {} on http://127.0.0.1:{}", p.path, p.port));
             self.emit_status(&p.id, Status::Running, None, p.port);
+            emit(&self.emitter, "runtime://ready", &serde_json::json!({ "id": p.id, "port": p.port }));
             return Ok(());
         }
 
@@ -492,3 +493,4 @@ mod tests {
         }
     }
 }
+

@@ -6,7 +6,7 @@ use crate::platform;
 use crate::radar::RadarEntry;
 use crate::state::AppState;
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn scan_ports_now(state: State<'_, AppState>) -> Result<Vec<RadarEntry>> {
@@ -31,7 +31,7 @@ pub async fn kill_port_process(state: State<'_, AppState>, port: u16, pid: u32) 
 }
 
 #[tauri::command]
-pub fn import_radar_entry(state: State<'_, AppState>, port: u16, pid: u32) -> Result<Project> {
+pub fn import_radar_entry(app: AppHandle, state: State<'_, AppState>, port: u16, pid: u32) -> Result<Project> {
     let e = state.radar.find(port, pid)?;
     let dir = e
         .cwd
@@ -41,5 +41,8 @@ pub fn import_radar_entry(state: State<'_, AppState>, port: u16, pid: u32) -> Re
         .ok_or_else(|| AppError::msg("Cannot determine the project folder for this process"))?;
     let det = detect::detect(&dir);
     let name = e.title.clone().filter(|t| !t.is_empty()).or(Some(det.name.clone()));
-    state.store.add(draft_from_detection(dir.to_string_lossy().into(), det, port, name))
+    let p = state.store.add(draft_from_detection(dir.to_string_lossy().into(), det, port, name))?;
+    crate::tray::refresh(&app);
+    Ok(p)
 }
+
