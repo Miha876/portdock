@@ -2,10 +2,11 @@
 
 **A lightweight local port manager and visual launcher for web projects.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-f2a93b.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-f2a93b.svg)](LICENSE)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8D8.svg)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584.svg)](https://www.rust-lang.org/)
 [![Installer Size](https://img.shields.io/badge/Windows%20installer-2.4%20MB-4cc38a.svg)](#installation)
+[![Built with Antigravity](https://img.shields.io/badge/Built%20with-Google%20Antigravity-4285F4.svg)](https://antigravity.google/)
 
 ![PortDock demo](docs/demo.gif)
 
@@ -100,4 +101,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 [Miha876](https://github.com/Miha876).
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) — free to use, study, and modify for noncommercial purposes with attribution. Commercial use or resale is not permitted without explicit permission from the author.
+
+Built with **Google Antigravity**.
