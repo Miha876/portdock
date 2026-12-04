@@ -1,0 +1,53 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import type {
+  LogLine, Project, ProjectDraft, RadarEntry, RuntimeInfo, Settings, StackDetection, ThumbInfo,
+} from "./types";
+
+export const api = {
+  listProjects: () => invoke<Project[]>("list_projects"),
+  detectProject: (path: string) => invoke<StackDetection>("detect_project", { path }),
+  nodeCommandForScript: (path: string, script: string) =>
+    invoke<string>("node_command_for_script", { path, script }),
+  addProject: (draft: ProjectDraft) => invoke<Project>("add_project", { draft }),
+  updateProject: (project: Project) => invoke<Project>("update_project", { project }),
+  deleteProject: (id: string) => invoke<void>("delete_project", { id }),
+  suggestFreePort: (from: number) => invoke<number>("suggest_free_port", { from }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
+  scanPortsNow: () => invoke<RadarEntry[]>("scan_ports_now"),
+  getRadar: () => invoke<RadarEntry[]>("get_radar"),
+  killPortProcess: (port: number, pid: number) => invoke<void>("kill_port_process", { port, pid }),
+  importRadarEntry: (port: number, pid: number) => invoke<Project>("import_radar_entry", { port, pid }),
+  startProject: (id: string) => invoke<void>("start_project", { id }),
+  stopProject: (id: string) => invoke<void>("stop_project", { id }),
+  restartProject: (id: string) => invoke<void>("restart_project", { id }),
+  listRuntime: () => invoke<RuntimeInfo[]>("list_runtime"),
+  getLogs: (id: string) => invoke<LogLine[]>("get_logs", { id }),
+  clearLogs: (id: string) => invoke<void>("clear_logs", { id }),
+  openInBrowser: (url: string) => invoke<void>("open_in_browser", { url }),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  listThumbnails: () => invoke<ThumbInfo[]>("list_thumbnails"),
+  refreshThumbnail: (id: string) => invoke<ThumbInfo>("refresh_thumbnail", { id }),
+};
+
+export async function pickFolder(): Promise<string | null> {
+  const r = await open({ directory: true, multiple: false, title: "Choose a project folder" });
+  return typeof r === "string" ? r : null;
+}
+
+export function thumbUrl(t: ThumbInfo): string {
+  if (t.path.startsWith("data:")) return t.path;
+  return `${convertFileSrc(t.path)}?t=${t.ts}`;
+}
+
+export function on<T>(event: string, cb: (payload: T) => void): Promise<UnlistenFn> {
+  return listen<T>(event, (e) => cb(e.payload));
+}
+
+export function errorMessage(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message;
+  return "Something went wrong";
+}
