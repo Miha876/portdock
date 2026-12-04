@@ -69,8 +69,10 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
-    state.store.set_settings(settings)
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings> {
+    let saved = state.store.set_settings(settings)?;
+    crate::tray::refresh(&app);
+    Ok(saved)
 }
 
 /// Used by radar import; kept here so project construction lives in one place.

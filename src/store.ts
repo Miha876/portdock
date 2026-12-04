@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api, errorMessage, on } from "./lib/ipc";
 import type {
-  LogLine, Project, RadarEntry, RuntimeInfo, Settings, Status, ThumbInfo,
+  AppInfo, LogLine, Project, RadarEntry, RuntimeInfo, Settings, Status, ThumbInfo,
 } from "./lib/types";
 
 export type View = "library" | "radar" | "settings";
@@ -11,11 +11,13 @@ export interface PanelState { mode: "add" | "edit"; projectId?: string }
 const LOG_CAP = 3000;
 const DEFAULT_SETTINGS: Settings = {
   radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
-  browserPath: null, theme: "system", startMinimized: false,
+  browserPath: null, theme: "system", language: "system", startMinimized: false,
 };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.1.0", gitHash: "dev", buildDate: "" };
 
 interface Store {
   ready: boolean;
+  appInfo: AppInfo;
   projects: Project[];
   runtime: Record<string, RuntimeInfo>;
   radar: RadarEntry[];
@@ -40,6 +42,8 @@ interface Store {
   startProject: (id: string) => Promise<void>;
   stopProject: (id: string) => Promise<void>;
   restartProject: (id: string) => Promise<void>;
+  takeoverProject: (id: string) => Promise<void>;
+  stopExternalProcess: (port: number, pid: number) => Promise<void>;
   refreshThumb: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   reloadProjects: () => Promise<void>;
@@ -67,19 +71,21 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     ready: false,
+    appInfo: DEFAULT_APP_INFO,
     projects: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
     settings: DEFAULT_SETTINGS,
     view: "library", consoleId: null, consoleHeight: 300, panel: null, toasts: [],
 
     async init() {
       if (get().ready) return;
-      const [projects, settings, runtime, radar, thumbs] = await Promise.all([
+      const [projects, settings, runtime, radar, thumbs, appInfo] = await Promise.all([
         api.listProjects(), api.getSettings(), api.listRuntime(), api.getRadar(), api.listThumbnails(),
+        api.getAppInfo().catch(() => DEFAULT_APP_INFO),
       ]);
       const logs: Record<string, LogLine[]> = {};
       await Promise.all(projects.map(async (p) => { logs[p.id] = await api.getLogs(p.id); }));
       set({
-        projects, settings, radar, logs, ready: true,
+        projects, settings: { ...DEFAULT_SETTINGS, ...settings }, radar, logs, appInfo, ready: true,
         runtime: Object.fromEntries(runtime.map((r) => [r.id, r])),
         thumbs: Object.fromEntries(thumbs.map((t) => [t.id, t])),
       });
@@ -88,7 +94,17 @@ export const useStore = create<Store>((set, get) => {
       await on<RuntimeInfo>("runtime://status", (info) =>
         set((s) => {
           const prev = s.runtime[info.id];
-          return { runtime: { ...s.runtime, [info.id]: { ...prev, ...info, cpu: prev?.cpu ?? 0, memBytes: prev?.memBytes ?? 0, uptimeSecs: info.status === "starting" || info.status === "running" ? prev?.uptimeSecs ?? 0 : 0 } } };
+          return {
+            runtime: {
+              ...s.runtime,
+              [info.id]: {
+                ...prev, ...info,
+                cpu: prev?.cpu ?? 0,
+                memBytes: prev?.memBytes ?? 0,
+                uptimeSecs: info.status === "starting" || info.status === "running" ? prev?.uptimeSecs ?? 0 : 0,
+              },
+            },
+          };
         }),
       );
       await on<RuntimeInfo[]>("runtime://stats", (list) =>
@@ -149,6 +165,22 @@ export const useStore = create<Store>((set, get) => {
         setStatus(id, "stopped");
         get().toast(errorMessage(e), "error");
       }
+    },
+    async takeoverProject(id) {
+      setStatus(id, "starting");
+      try {
+        await api.takeoverProject(id);
+        await get().rescan();
+      } catch (e) {
+        setStatus(id, "stopped");
+        get().toast(errorMessage(e), "error");
+      }
+    },
+    async stopExternalProcess(port, pid) {
+      await guard(async () => {
+        await api.killPortProcess(port, pid);
+        await get().rescan();
+      });
     },
     async refreshThumb(id) {
       set((s) => ({ thumbBusy: { ...s.thumbBusy, [id]: true } }));

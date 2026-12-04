@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
-  LogLine, Project, ProjectDraft, RadarEntry, RuntimeInfo, Settings, StackDetection, ThumbInfo,
+  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RuntimeInfo, Settings, StackDetection, ThumbInfo,
 } from "./types";
 
 export const api = {
@@ -23,6 +23,8 @@ export const api = {
   startProject: (id: string) => invoke<void>("start_project", { id }),
   stopProject: (id: string) => invoke<void>("stop_project", { id }),
   restartProject: (id: string) => invoke<void>("restart_project", { id }),
+  takeoverProject: (id: string) => invoke<void>("takeover_project", { id }),
+  getAppInfo: () => invoke<AppInfo>("get_app_info"),
   listRuntime: () => invoke<RuntimeInfo[]>("list_runtime"),
   getLogs: (id: string) => invoke<LogLine[]>("get_logs", { id }),
   clearLogs: (id: string) => invoke<void>("clear_logs", { id }),

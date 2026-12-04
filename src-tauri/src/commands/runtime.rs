@@ -3,8 +3,27 @@ use crate::error::{AppError, Result};
 use crate::platform;
 use crate::runtime::{LogLine, RuntimeInfo};
 use crate::state::AppState;
+use serde::Serialize;
 use std::path::Path;
+use std::time::Duration;
 use tauri::State;
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub version: String,
+    pub git_hash: String,
+    pub build_date: String,
+}
+
+#[tauri::command]
+pub fn get_app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").into(),
+        git_hash: option_env!("PORTDOCK_GIT_HASH").unwrap_or("dev").into(),
+        build_date: option_env!("PORTDOCK_BUILD_DATE").unwrap_or("").into(),
+    }
+}
 
 fn project_of(state: &AppState, id: &str) -> Result<Project> {
     state.store.get(id)
@@ -25,6 +44,48 @@ pub async fn stop_project(state: State<'_, AppState>, id: String) -> Result<()> 
 pub async fn restart_project(state: State<'_, AppState>, id: String) -> Result<()> {
     let p = project_of(&state, &id)?;
     state.runtime.restart(&p).await
+}
+
+/// Kill any external process listening on the project's port, wait until the port is free,
+/// then start the project under PortDock's supervision.
+#[tauri::command]
+pub async fn takeover_project(state: State<'_, AppState>, id: String) -> Result<()> {
+    let p = project_of(&state, &id)?;
+    let port = p.port;
+    let me = std::process::id();
+
+    let pids: Vec<u32> = tauri::async_runtime::spawn_blocking(platform::listeners)
+        .await
+        .map_err(|e| AppError::msg(e.to_string()))??
+        .into_iter()
+        .filter(|l| l.port == port && l.pid != 0 && l.pid != 4 && l.pid != me)
+        .map(|l| l.pid)
+        .collect();
+
+    if !pids.is_empty() {
+        tauri::async_runtime::spawn_blocking(move || -> Result<()> {
+            for pid in pids {
+                platform::kill_tree(pid)?;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| AppError::msg(e.to_string()))??;
+
+        for _ in 0..40 {
+            let still_busy = tauri::async_runtime::spawn_blocking(platform::listeners)
+                .await
+                .map_err(|e| AppError::msg(e.to_string()))??
+                .iter()
+                .any(|l| l.port == port);
+            if !still_busy {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    state.runtime.start(&p).await
 }
 
 #[tauri::command]

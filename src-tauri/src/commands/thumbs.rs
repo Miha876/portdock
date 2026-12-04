@@ -11,7 +11,8 @@ pub fn list_thumbnails(state: State<'_, AppState>) -> Vec<ThumbInfo> {
 #[tauri::command]
 pub async fn refresh_thumbnail(state: State<'_, AppState>, id: String) -> Result<ThumbInfo> {
     let p = state.store.get(&id)?;
-    if !state.runtime.is_active(&id) {
+    let external = state.radar.latest().iter().any(|e| e.port == p.port);
+    if !state.runtime.is_active(&id) && !external {
         return Err(AppError::msg("Start the project first, then refresh its preview."));
     }
     state.thumbs.capture(&id, p.port).await

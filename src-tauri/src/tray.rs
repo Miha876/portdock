@@ -7,13 +7,75 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 
 const TRAY_ID: &str = "main";
 
+struct TrayStrings {
+    show: &'static str,
+    running: &'static str,
+    stop: &'static str,
+    restart: &'static str,
+    open_browser: &'static str,
+    start: &'static str,
+    open_folder: &'static str,
+    no_projects: &'static str,
+    quit: &'static str,
+}
+
+const EN: TrayStrings = TrayStrings {
+    show: "Show PortDock",
+    running: "  (running)",
+    stop: "Stop",
+    restart: "Restart",
+    open_browser: "Open in browser",
+    start: "Start",
+    open_folder: "Open folder",
+    no_projects: "No projects yet",
+    quit: "Quit PortDock",
+};
+
+const RU: TrayStrings = TrayStrings {
+    show: "Показать PortDock",
+    running: "  (работает)",
+    stop: "Остановить",
+    restart: "Перезапустить",
+    open_browser: "Открыть в браузере",
+    start: "Запустить",
+    open_folder: "Открыть папку",
+    no_projects: "Проектов пока нет",
+    quit: "Выйти из PortDock",
+};
+
+fn is_ru(lang: &str) -> bool {
+    if lang == "ru" {
+        return true;
+    }
+    if lang == "en" {
+        return false;
+    }
+    for key in ["LANG", "LC_ALL", "LANGUAGE"] {
+        if let Ok(v) = std::env::var(key) {
+            if v.to_ascii_lowercase().starts_with("ru") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn strings(app: &AppHandle) -> &'static TrayStrings {
+    let lang = app
+        .try_state::<AppState>()
+        .map(|s| s.store.settings().language)
+        .unwrap_or_else(|| "system".into());
+    if is_ru(&lang) { &RU } else { &EN }
+}
+
 fn item(app: &AppHandle, id: impl Into<String>, text: &str) -> tauri::Result<MenuItem<Wry>> {
     MenuItem::with_id(app, id.into(), text, true, None::<&str>)
 }
 
 fn make_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let t = strings(app);
     let menu = Menu::new(app)?;
-    menu.append(&item(app, "show", "Show PortDock")?)?;
+    menu.append(&item(app, "show", t.show)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
 
     let projects = app.try_state::<AppState>().map(|s| (s.store.projects(), s.runtime.clone()));
@@ -21,23 +83,23 @@ fn make_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         Some((list, runtime)) if !list.is_empty() => {
             for p in list {
                 let active = runtime.is_active(&p.id);
-                let label = format!("{}  :{}{}", p.name, p.port, if active { "  (running)" } else { "" });
+                let label = format!("{}  :{}{}", p.name, p.port, if active { t.running } else { "" });
                 let sub = Submenu::new(app, label, true)?;
                 if active {
-                    sub.append(&item(app, format!("stop:{}", p.id), "Stop")?)?;
-                    sub.append(&item(app, format!("restart:{}", p.id), "Restart")?)?;
-                    sub.append(&item(app, format!("browser:{}", p.id), "Open in browser")?)?;
+                    sub.append(&item(app, format!("stop:{}", p.id), t.stop)?)?;
+                    sub.append(&item(app, format!("restart:{}", p.id), t.restart)?)?;
+                    sub.append(&item(app, format!("browser:{}", p.id), t.open_browser)?)?;
                 } else {
-                    sub.append(&item(app, format!("start:{}", p.id), "Start")?)?;
+                    sub.append(&item(app, format!("start:{}", p.id), t.start)?)?;
                 }
-                sub.append(&item(app, format!("folder:{}", p.id), "Open folder")?)?;
+                sub.append(&item(app, format!("folder:{}", p.id), t.open_folder)?)?;
                 menu.append(&sub)?;
             }
         }
-        _ => menu.append(&MenuItem::with_id(app, "none", "No projects yet", false, None::<&str>)?)?,
+        _ => menu.append(&MenuItem::with_id(app, "none", t.no_projects, false, None::<&str>)?)?,
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&item(app, "quit", "Quit PortDock")?)?;
+    menu.append(&item(app, "quit", t.quit)?)?;
     Ok(menu)
 }
 

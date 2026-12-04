@@ -69,18 +69,26 @@ const logs: Record<string, LogLine[]> = {
   ],
 };
 
-const R = (port: number, pid: number, processName: string, title: string | null, isWeb: boolean, mem: number, managedBy: string | null = null, exe = `C:\\Program Files\\${processName}\\${processName}.exe`): RadarEntry =>
-  ({ port, pid, processName, exePath: exe, cwd: null, memBytes: mem * 1048576, isWeb, title, managedBy });
+const R = (
+  port: number, pid: number, processName: string, title: string | null,
+  isWeb: boolean, isWebProject: boolean, mem: number, managedBy: string | null = null,
+  httpStatus: number | null = isWeb ? 200 : null,
+  exe = `C:\\Program Files\\${processName}\\${processName}.exe`,
+): RadarEntry => ({
+  port, pid, processName, exePath: exe, cwd: null, memBytes: mem * 1048576,
+  isWeb, isWebProject, isDevRuntime: /node|python|portdock/i.test(processName),
+  httpStatus, contentType: isWebProject ? "text/html" : null, title, managedBy,
+});
 let radar: RadarEntry[] = [
-  R(3000, 22108, "node.exe", "Next.js Docs", true, 188, null, "C:\\dev\\oss\\docs\\node_modules\\node.exe"),
-  R(5173, 18420, "node.exe", "Northwind Dashboard", true, 212, "a"),
-  R(8080, 4012, "portdock.exe", "marketing-site", true, 41, "b"),
-  R(8888, 15730, "python.exe", "Jupyter Server", true, 96),
-  R(9229, 22108, "node.exe", null, false, 188),
-  R(5432, 3320, "postgres.exe", null, false, 34),
-  R(6379, 3811, "redis-server.exe", null, false, 12),
-  R(445, 4, "System", null, false, 0),
-].filter((r) => r.pid !== 4) as RadarEntry[];
+  R(5173, 18420, "node.exe", "Northwind Dashboard", true, true, 212, "a"),
+  R(8080, 4012, "portdock.exe", "marketing-site", true, true, 41, "b"),
+  R(3000, 22108, "node.exe", "Next.js Docs", true, true, 188, null, 200, "C:\\dev\\oss\\docs\\node_modules\\node.exe"),
+  R(8888, 15730, "python.exe", "Jupyter Server", true, true, 96),
+  R(27060, 7710, "steam.exe", null, true, false, 145, null, 404),
+  R(9229, 22108, "node.exe", null, false, false, 188),
+  R(5432, 3320, "postgres.exe", null, false, false, 34),
+  R(6379, 3811, "redis-server.exe", null, false, false, 12),
+];
 
 export function installMock() {
   mockIPC(
@@ -88,7 +96,16 @@ export function installMock() {
       const a = (args ?? {}) as Record<string, any>;
       switch (cmd) {
         case "list_projects": return projects;
-        case "get_settings": return { radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true, browserPath: null, theme: "system", startMinimized: false };
+        case "get_settings": return { radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true, browserPath: null, theme: "system", language: "system", startMinimized: false };
+        case "get_app_info": return { version: "0.1.0", gitHash: "dev", buildDate: "2026-12-04" };
+        case "takeover_project": {
+          const p = projects.find((x) => x.id === a.id)!;
+          radar = radar.filter((r) => r.port !== p.port);
+          emit("radar://update", radar);
+          runtime[p.id] = { id: p.id, status: "running", pid: 6100, port: p.port, uptimeSecs: 0, cpu: 0.4, memBytes: 95e6 };
+          emit("runtime://status", runtime[p.id]);
+          return null;
+        }
         case "set_settings": return a.settings;
         case "list_runtime": return Object.values(runtime);
         case "get_radar": case "scan_ports_now": return radar;

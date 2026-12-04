@@ -99,6 +99,8 @@ pub fn run() {
             commands::runtime::start_project,
             commands::runtime::stop_project,
             commands::runtime::restart_project,
+            commands::runtime::takeover_project,
+            commands::runtime::get_app_info,
             commands::runtime::list_runtime,
             commands::runtime::get_logs,
             commands::runtime::clear_logs,

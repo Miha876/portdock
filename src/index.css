@@ -49,6 +49,8 @@
   --accent-soft: rgb(242 169 59 / 0.13);
   --ok: #4cc38a;
   --ok-soft: rgb(76 195 138 / 0.14);
+  --ext: #38bdf8;
+  --ext-soft: rgb(56 189 248 / 0.14);
   --err: #f07a6d;
   --err-soft: rgb(240 122 109 / 0.14);
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 20px -10px rgb(0 0 0 / 0.55);
@@ -74,6 +76,8 @@
   --accent-soft: rgb(214 140 20 / 0.14);
   --ok: #167a4c;
   --ok-soft: rgb(22 122 76 / 0.12);
+  --ext: #0284c7;
+  --ext-soft: rgb(2 132 199 / 0.12);
   --err: #bf3b2e;
   --err-soft: rgb(191 59 46 / 0.1);
   --shadow-card: 0 1px 2px rgb(20 30 40 / 0.06), 0 6px 14px -8px rgb(20 30 40 / 0.18);
@@ -196,12 +200,14 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 .dot-running { background: var(--ok); }
 .dot-running::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--ok); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
 .dot-starting { background: var(--accent); animation: breathe 1s ease-in-out infinite; }
+.dot-external { background: var(--ext); }
 .dot-error { background: var(--err); }
 @keyframes ping { 0% { transform: scale(0.5); opacity: 0.7; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes breathe { 50% { opacity: 0.35; } }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600; background: var(--hover); color: var(--muted); }
 .chip-ok { background: var(--ok-soft); color: var(--ok); }
+.chip-ext { background: var(--ext-soft); color: var(--ext); }
 .chip-accent { background: var(--accent-soft); color: var(--accent-fg); }
 .chip-err { background: var(--err-soft); color: var(--err); }
 
@@ -234,6 +240,7 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 }
 .card:hover, .card:focus-within { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--line-strong); }
 .card[data-status="running"] { border-color: color-mix(in srgb, var(--ok) 38%, var(--line)); }
+.card[data-status="external"] { border-color: color-mix(in srgb, var(--ext) 38%, var(--line)); }
 .card[data-status="starting"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .card[data-status="error"] { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
 .card-enter { animation: card-in 380ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }

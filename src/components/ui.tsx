@@ -10,6 +10,7 @@ export const statusLabel: Record<Status, string> = {
   running: "Running",
   stopped: "Stopped",
   error: "Crashed",
+  external: "External",
 };
 
 export function Switch({

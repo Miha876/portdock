@@ -1,5 +1,6 @@
 import { LayoutGrid, Radar, Settings } from "lucide-react";
-import { useStore, isActive, type View } from "../store";
+import { useT } from "../lib/i18n";
+import { isActive, useStore, type View } from "../store";
 
 export function Logo({ size = 22 }: { size?: number }) {
   return (
@@ -10,18 +11,29 @@ export function Logo({ size = 22 }: { size?: number }) {
   );
 }
 
-const items: { view: View; label: string; icon: typeof Radar; keys: string }[] = [
-  { view: "library", label: "Library", icon: LayoutGrid, keys: "1" },
-  { view: "radar", label: "Radar", icon: Radar, keys: "2" },
-  { view: "settings", label: "Settings", icon: Settings, keys: "3" },
-];
-
 export function Sidebar() {
+  const { t } = useT();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
-  const webCount = useStore((s) => s.radar.filter((r) => r.isWeb).length);
-  const running = useStore((s) => Object.values(s.runtime).filter((r) => isActive(r.status)).length);
+  const siteCount = useStore((s) => s.radar.filter((r) => r.isWebProject).length);
+  const running = useStore((s) => {
+    const active = Object.values(s.runtime).filter((r) => isActive(r.status)).length;
+    const activePorts = new Set(
+      Object.values(s.runtime).filter((r) => isActive(r.status)).map((r) => r.port),
+    );
+    const external = s.projects.filter(
+      (p) => !activePorts.has(p.port) && s.radar.some((r) => r.port === p.port && r.managedBy === null),
+    ).length;
+    return active + external;
+  });
   const interval = useStore((s) => s.settings.radarIntervalSecs);
+  const appInfo = useStore((s) => s.appInfo);
+
+  const items: { view: View; label: string; icon: typeof Radar; keys: string }[] = [
+    { view: "library", label: t("navLibrary"), icon: LayoutGrid, keys: "1" },
+    { view: "radar", label: t("navRadar"), icon: Radar, keys: "2" },
+    { view: "settings", label: t("navSettings"), icon: Settings, keys: "3" },
+  ];
 
   return (
     <nav className="sidebar" aria-label="Main">
@@ -37,16 +49,19 @@ export function Sidebar() {
           >
             <Icon size={16} strokeWidth={1.9} />
             <span className="flex-1">{label}</span>
-            {v === "radar" && webCount > 0 && <span className="chip tnum">{webCount}</span>}
+            {v === "radar" && siteCount > 0 && <span className="chip tnum">{siteCount}</span>}
           </button>
         ))}
       </div>
-      <div className="mt-auto grid gap-1.5 px-2 pt-3 text-[12px] text-muted">
+      <div className="mt-auto grid gap-1 px-2 pt-3 text-[12px] text-muted">
         <div className="flex items-center gap-2">
           <span className={`dot ${running > 0 ? "dot-running" : ""}`} />
-          <span className="tnum">{running} running</span>
+          <span className="tnum">{t("runningCount", { n: running })}</span>
         </div>
-        <div className="text-faint">Radar scans every {interval} s</div>
+        <div className="text-faint">{t("radarIntervalHint", { n: interval })}</div>
+        <div className="mono pt-1 text-[11px] text-faint">
+          v{appInfo.version} · {appInfo.gitHash}
+        </div>
       </div>
     </nav>
   );

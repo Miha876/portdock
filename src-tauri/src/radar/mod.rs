@@ -19,7 +19,13 @@ pub struct RadarEntry {
     pub exe_path: Option<String>,
     pub cwd: Option<String>,
     pub mem_bytes: u64,
+    /// True if the port answered with any valid HTTP response.
     pub is_web: bool,
+    /// True if this looks like a real website/web project (2xx/3xx HTML, not blacklisted).
+    pub is_web_project: bool,
+    pub is_dev_runtime: bool,
+    pub http_status: Option<u16>,
+    pub content_type: Option<String>,
     pub title: Option<String>,
     /// Id of the PortDock project that owns this port, if any.
     pub managed_by: Option<String>,
@@ -83,19 +89,34 @@ impl Radar {
         let mut out = Vec::new();
         while let Some(Ok((l, r))) = set.join_next().await {
             let info = infos.get(&l.pid);
+            let process_name = info.map(|i| i.name.clone()).unwrap_or_else(|| "unknown".into());
+            let managed_by = managed.get(&l.port).cloned();
+            let is_web_project = probe::is_web_project(&process_name, managed_by.as_deref(), r.as_ref());
+            let is_dev_runtime = probe::is_dev_runtime(&process_name);
             out.push(RadarEntry {
                 port: l.port,
                 pid: l.pid,
-                process_name: info.map(|i| i.name.clone()).unwrap_or_else(|| "unknown".into()),
+                process_name,
                 exe_path: info.and_then(|i| i.exe.as_ref()).map(|p| p.to_string_lossy().into()),
                 cwd: info.and_then(|i| i.cwd.as_ref()).map(|p| p.to_string_lossy().into()),
                 mem_bytes: info.map(|i| i.mem_bytes).unwrap_or(0),
                 is_web: r.is_some(),
-                title: r.and_then(|r| r.title),
-                managed_by: managed.get(&l.port).cloned(),
+                is_web_project,
+                is_dev_runtime,
+                http_status: r.as_ref().map(|x| x.status),
+                content_type: r.as_ref().and_then(|x| x.content_type.clone()),
+                title: r.and_then(|x| x.title),
+                managed_by,
             });
         }
-        out.sort_by_key(|e| (e.port, e.pid));
+        // Prioritize PortDock-managed, then dev runtimes, then websites, then port number.
+        out.sort_by_key(|e| (
+            e.managed_by.is_none(),
+            !e.is_dev_runtime,
+            !e.is_web_project,
+            e.port,
+            e.pid,
+        ));
         Ok(out)
     }
 
@@ -139,7 +160,7 @@ mod tests {
                 let Ok((mut s, _)) = l.accept().await else { break };
                 let mut b = [0u8; 1024];
                 let _ = s.read(&mut b).await;
-                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 28\r\nConnection: close\r\n\r\n<title>Radar Test</title>   ").await;
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 28\r\nConnection: close\r\n\r\n<title>Radar Test</title>   ").await;
             }
         });
         // Plain non-HTTP listener must be reported but flagged is_web = false.
@@ -154,6 +175,8 @@ mod tests {
         assert!(changed);
         let me = list.iter().find(|e| e.port == port).expect("web server missing");
         assert!(me.is_web);
+        assert!(me.is_web_project);
+        assert_eq!(me.http_status, Some(200));
         assert_eq!(me.title.as_deref(), Some("Radar Test"));
         assert_eq!(me.pid, std::process::id());
         assert_eq!(me.managed_by.as_deref(), Some("proj-1"));
@@ -161,6 +184,7 @@ mod tests {
         assert!(me.exe_path.is_some());
         let r = list.iter().find(|e| e.port == raw_port).expect("raw listener missing");
         assert!(!r.is_web);
+        assert!(!r.is_web_project);
         drop(raw);
         assert!(radar.find(port, std::process::id()).is_ok());
     }

@@ -6,6 +6,7 @@ import { RadarView } from "./components/RadarView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
+import { useT } from "./lib/i18n";
 import { useStore } from "./store";
 
 function useTheme(theme: "system" | "dark" | "light") {
@@ -22,6 +23,7 @@ function useTheme(theme: "system" | "dark" | "light") {
 }
 
 export default function App() {
+  const { t } = useT();
   const ready = useStore((s) => s.ready);
   const view = useStore((s) => s.view);
   const theme = useStore((s) => s.settings.theme);
@@ -43,7 +45,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (!ready) return <div className="grid h-full place-items-center text-muted">Loading...</div>;
+  if (!ready) return <div className="grid h-full place-items-center text-muted">{t("loading")}</div>;
 
   return (
     <div className="shell">

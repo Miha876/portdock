@@ -20,6 +20,7 @@ pub struct Settings {
     pub auto_thumbnail: bool,
     pub browser_path: Option<String>,
     pub theme: String,
+    pub language: String,
     pub start_minimized: bool,
 }
 
@@ -31,6 +32,7 @@ impl Default for Settings {
             auto_thumbnail: true,
             browser_path: None,
             theme: "system".into(),
+            language: "system".into(),
             start_minimized: false,
         }
     }

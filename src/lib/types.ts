@@ -1,5 +1,6 @@
 export type ProjectKind = "static" | "node" | "python" | "custom";
-export type Status = "starting" | "running" | "stopped" | "error";
+export type Status = "starting" | "running" | "stopped" | "error" | "external";
+export type Language = "system" | "ru" | "en";
 
 export interface Project {
   id: string;
@@ -22,7 +23,14 @@ export interface Settings {
   autoThumbnail: boolean;
   browserPath: string | null;
   theme: "system" | "dark" | "light";
+  language: Language;
   startMinimized: boolean;
+}
+
+export interface AppInfo {
+  version: string;
+  gitHash: string;
+  buildDate: string;
 }
 
 export interface RuntimeInfo {
@@ -50,6 +58,10 @@ export interface RadarEntry {
   cwd: string | null;
   memBytes: number;
   isWeb: boolean;
+  isWebProject: boolean;
+  isDevRuntime: boolean;
+  httpStatus: number | null;
+  contentType: string | null;
   title: string | null;
   managedBy: string | null;
 }
