@@ -109,6 +109,10 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+    if let Some(state) = app.try_state::<AppState>() {
+        state.radar.resume_visible();
+    }
+    let _ = app.emit("window://shown", ());
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {

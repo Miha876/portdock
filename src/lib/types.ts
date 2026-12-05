@@ -1,6 +1,7 @@
 export type ProjectKind = "static" | "node" | "python" | "custom";
 export type Status = "starting" | "running" | "stopped" | "error" | "external";
 export type Language = "system" | "ru" | "en";
+export type RadarMode = "paused" | "background" | "active";
 
 export interface Project {
   id: string;
@@ -12,10 +13,11 @@ export interface Project {
   env: Record<string, string>;
   portEnvVar: string;
   autoStart: boolean;
+  pinned: boolean;
   createdAt: number;
 }
 
-export type ProjectDraft = Omit<Project, "id" | "createdAt">;
+export type ProjectDraft = Omit<Project, "id" | "createdAt" | "pinned"> & { pinned?: boolean };
 
 export interface Settings {
   radarIntervalSecs: number;
@@ -25,6 +27,7 @@ export interface Settings {
   theme: "system" | "dark" | "light";
   language: Language;
   startMinimized: boolean;
+  launchAtStartup: boolean;
   autoCheckUpdates: boolean;
 }
 

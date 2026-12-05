@@ -1,21 +1,28 @@
 import { create } from "zustand";
+import { fmt, resolveLang } from "./lib/i18n";
 import { api, errorMessage, on } from "./lib/ipc";
 import type {
-  AppInfo, LogLine, Project, RadarEntry, RuntimeInfo, Settings, Status, ThumbInfo, UpdateState,
+  AppInfo, LogLine, Project, RadarEntry, RadarMode, RuntimeInfo, Settings, Status, ThumbInfo, UpdateState,
 } from "./lib/types";
 import { INITIAL_UPDATE_STATE, runUpdateCheck, runUpdateInstall } from "./lib/updater";
 
 export type View = "library" | "radar" | "settings";
-export interface Toast { id: number; kind: "info" | "error"; text: string }
-export interface PanelState { mode: "add" | "edit"; projectId?: string }
+export interface ToastAction { label: string; onClick: () => void }
+export interface Toast { id: number; kind: "info" | "error"; text: string; action?: ToastAction }
+export interface ToastOptions { action?: ToastAction; durationMs?: number }
+export interface PanelState { mode: "add" | "edit"; projectId?: string; initialPath?: string }
 
 const LOG_CAP = 3000;
+const STARTUP_UPDATE_DELAY_MS = 2500;
+const STARTUP_UPDATE_RETRY_DELAY_MS = 30_000;
+const UPDATE_RECHECK_MS = 60 * 60 * 1000;
+
 const DEFAULT_SETTINGS: Settings = {
   radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
   browserPath: null, theme: "system", language: "system", startMinimized: false,
-  autoCheckUpdates: true,
+  launchAtStartup: false, autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.3.0", gitHash: "dev", buildDate: "", os: "Windows" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.4.0", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;
@@ -39,7 +46,7 @@ interface Store {
   openConsole: (id: string | null) => void;
   setConsoleHeight: (h: number) => void;
   openPanel: (p: PanelState | null) => void;
-  toast: (text: string, kind?: Toast["kind"]) => void;
+  toast: (text: string, kind?: Toast["kind"], options?: ToastOptions) => void;
   dismissToast: (id: number) => void;
 
   startProject: (id: string) => Promise<void>;
@@ -47,6 +54,7 @@ interface Store {
   restartProject: (id: string) => Promise<void>;
   takeoverProject: (id: string) => Promise<void>;
   stopExternalProcess: (port: number, pid: number) => Promise<void>;
+  toggleProjectPin: (id: string) => Promise<void>;
   refreshThumb: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   reloadProjects: () => Promise<void>;
@@ -57,6 +65,18 @@ interface Store {
 }
 
 let toastSeq = 1;
+let lastSuccessfulUpdateCheckAt = 0;
+let notifiedUpdateVersion: string | null = null;
+let startupUpdateCheckDone = false;
+let updateCheckInFlight = false;
+let visibilityListenerAttached = false;
+
+function radarModeFor(view: View, forceVisible = false): RadarMode {
+  if (!forceVisible && typeof document !== "undefined" && document.hidden) return "paused";
+  if (view === "radar") return "active";
+  if (view === "library") return "background";
+  return "paused";
+}
 
 export const useStore = create<Store>((set, get) => {
   const guard = async (fn: () => Promise<unknown>) => {
@@ -65,6 +85,49 @@ export const useStore = create<Store>((set, get) => {
     } catch (e) {
       get().toast(errorMessage(e), "error");
     }
+  };
+  const syncRadarMode = (view: View, forceVisible = false) => {
+    void api.setRadarMode(radarModeFor(view, forceVisible)).catch(() => {});
+  };
+  const runManagedUpdateCheck = async (silent: boolean) => {
+    const phase = get().update.phase;
+    if (updateCheckInFlight || phase === "checking" || phase === "downloading" || phase === "installing") {
+      return "skipped" as const;
+    }
+    updateCheckInFlight = true;
+    try {
+      const outcome = await runUpdateCheck(silent, (patch) =>
+        set((s) => ({ update: { ...s.update, ...patch } })),
+      );
+      if (outcome === "available" || outcome === "up-to-date") {
+        lastSuccessfulUpdateCheckAt = Date.now();
+      }
+      if (outcome === "available") {
+        const version = get().update.version;
+        if (version && notifiedUpdateVersion !== version) {
+          notifiedUpdateVersion = version;
+          const lang = resolveLang(get().settings.language);
+          get().toast(fmt(lang, "toastUpdateAvailable", { version }), "info", {
+            durationMs: 8000,
+            action: {
+              label: fmt(lang, "toastUpdateAction"),
+              onClick: () => get().setView("settings"),
+            },
+          });
+        }
+      }
+      return outcome;
+    } finally {
+      updateCheckInFlight = false;
+    }
+  };
+  const maybeRecheckUpdates = () => {
+    if (!startupUpdateCheckDone) return;
+    const { settings, update } = get();
+    if (!settings.autoCheckUpdates) return;
+    if (update.phase === "available" || update.phase === "downloading" || update.phase === "installing") return;
+    if (lastSuccessfulUpdateCheckAt > 0 && Date.now() - lastSuccessfulUpdateCheckAt < UPDATE_RECHECK_MS) return;
+    void runManagedUpdateCheck(true);
   };
   const setStatus = (id: string, status: Status) =>
     set((s) => ({
@@ -97,11 +160,40 @@ export const useStore = create<Store>((set, get) => {
         thumbs: Object.fromEntries(thumbs.map((t) => [t.id, t])),
       });
 
+      syncRadarMode(get().view);
+
       if (mergedSettings.autoCheckUpdates) {
         window.setTimeout(() => {
-          void get().checkForUpdates(true);
-        }, 2500);
+          void (async () => {
+            const outcome = await runManagedUpdateCheck(true);
+            startupUpdateCheckDone = true;
+            if (outcome === "error") {
+              window.setTimeout(() => {
+                if (get().settings.autoCheckUpdates) {
+                  void runManagedUpdateCheck(true);
+                }
+              }, STARTUP_UPDATE_RETRY_DELAY_MS);
+            }
+          })();
+        }, STARTUP_UPDATE_DELAY_MS);
+      } else {
+        startupUpdateCheckDone = true;
       }
+
+      if (!visibilityListenerAttached && typeof document !== "undefined") {
+        visibilityListenerAttached = true;
+        document.addEventListener("visibilitychange", () => {
+          syncRadarMode(get().view);
+          if (!document.hidden) {
+            maybeRecheckUpdates();
+          }
+        });
+      }
+
+      await on<void>("window://shown", () => {
+        syncRadarMode(get().view, true);
+        maybeRecheckUpdates();
+      });
 
       await on<RadarEntry[]>("radar://update", (radar) => set({ radar }));
       await on<RuntimeInfo>("runtime://status", (info) =>
@@ -147,14 +239,19 @@ export const useStore = create<Store>((set, get) => {
       await on<string>("app://error", (m) => get().toast(m, "error"));
     },
 
-    setView: (view) => set({ view }),
+    setView: (view) => {
+      set({ view });
+      syncRadarMode(view);
+    },
     openConsole: (consoleId) => set({ consoleId }),
     setConsoleHeight: (consoleHeight) => set({ consoleHeight }),
     openPanel: (panel) => set({ panel }),
-    toast(text, kind = "info") {
+    toast(text, kind = "info", options) {
       const id = toastSeq++;
-      set((s) => ({ toasts: [...s.toasts, { id, kind, text }].slice(-4) }));
-      setTimeout(() => get().dismissToast(id), kind === "error" ? 7000 : 3500);
+      const action = options?.action;
+      const duration = options?.durationMs ?? (kind === "error" ? 7000 : action ? 8000 : 3500);
+      set((s) => ({ toasts: [...s.toasts, { id, kind, text, action }].slice(-4) }));
+      setTimeout(() => get().dismissToast(id), duration);
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
@@ -195,6 +292,14 @@ export const useStore = create<Store>((set, get) => {
         await get().rescan();
       });
     },
+    async toggleProjectPin(id) {
+      await guard(async () => {
+        const updated = await api.toggleProjectPin(id);
+        set((s) => ({
+          projects: s.projects.map((p) => (p.id === id ? updated : p)),
+        }));
+      });
+    },
     async refreshThumb(id) {
       set((s) => ({ thumbBusy: { ...s.thumbBusy, [id]: true } }));
       try {
@@ -222,11 +327,7 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({ logs: { ...s.logs, [id]: [] } }));
     },
     async checkForUpdates(silent = false) {
-      const phase = get().update.phase;
-      if (phase === "checking" || phase === "downloading" || phase === "installing") return;
-      await runUpdateCheck(silent, (patch) =>
-        set((s) => ({ update: { ...s.update, ...patch } })),
-      );
+      await runManagedUpdateCheck(silent);
     },
     async installUpdate() {
       const { phase, version } = get().update;

@@ -71,6 +71,11 @@ pub fn os_version() -> String {
         .unwrap_or_else(|| format!("{} {}", std::env::consts::OS, std::env::consts::ARCH))
 }
 
+/// Enable or disable launching PortDock automatically at OS login (minimized to tray).
+pub fn set_launch_at_startup(enabled: bool) -> Result<()> {
+    imp::set_launch_at_startup(enabled)
+}
+
 /// Build the shell invocation for a command line.
 pub fn shell_command(command_line: &str) -> tokio::process::Command {
     imp::shell_command(command_line)

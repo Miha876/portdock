@@ -1,13 +1,14 @@
 import {
-  ArrowRightLeft, Code2, ExternalLink, FolderOpen, ImageOff, Pencil, Play, RotateCw, Square, SquareTerminal, Terminal,
+  ArrowRightLeft, Code2, ExternalLink, FolderOpen, ImageOff, MoreHorizontal, Pencil, Pin, Play, QrCode, RotateCw, Square, SquareTerminal, Terminal,
 } from "lucide-react";
-import { motion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { formatBytes, formatUptime, shortPath } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api, errorMessage, thumbUrl } from "../lib/ipc";
 import type { Project, Status } from "../lib/types";
 import { isActive, useStore } from "../store";
+import { QrModal } from "./QrModal";
 import { ConfirmButton, StatusDot } from "./ui";
 
 function Thumb({
@@ -66,8 +67,32 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
       : undefined,
   );
   const busy = useStore((s) => s.thumbBusy[p.id]);
-  const { startProject, stopProject, takeoverProject, stopExternalProcess, refreshThumb, openConsole, openPanel, toast } =
+  const [qrOpen, setQrOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { startProject, stopProject, takeoverProject, toggleProjectPin, stopExternalProcess, refreshThumb, openConsole, openPanel, toast } =
     useStore.getState();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const runMenuAction = (fn: () => void) => {
+    setMenuOpen(false);
+    fn();
+  };
 
   const rawStatus = rt?.status ?? "stopped";
   const status: Status = !isActive(rawStatus) && external ? "external" : rawStatus;
@@ -88,7 +113,7 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
   return (
     <motion.article
       layout
-      className="card"
+      className={`card ${menuOpen ? "card-menu-open" : ""}`}
       data-status={status}
       initial={{ opacity: 0, y: 10, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -97,7 +122,12 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
     >
       <Thumb p={p} status={status} onAction={onThumbClick} />
       <div className="card-body">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-1.5">
+          {p.pinned && (
+            <span className="card-pin-badge" title={t("tipUnpin")} aria-label={t("pinnedAria")}>
+              <Pin size={12} fill="currentColor" />
+            </span>
+          )}
           <h3 className="card-name m-0 min-w-0 flex-1" title={p.name}>{p.name}</h3>
           <span className="shrink-0 text-[11.5px] text-muted">{kindLabel(p.kind)}</span>
         </div>
@@ -129,86 +159,154 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
         </div>
       </div>
       <div className="card-foot">
-        {status === "starting" ? (
-          <button className="btn btn-sm" disabled key="starting">
-            <RotateCw size={13} className="spin" /> {t("btnStarting")}
-          </button>
-        ) : active ? (
-          <button className="btn btn-sm swap" key="stop" onClick={() => stopProject(p.id)}>
-            <Square size={12} fill="currentColor" /> {t("btnStop")}
-          </button>
-        ) : status === "external" && external ? (
-          <div className="flex items-center gap-1.5" key="external">
-            <button
-              className="btn btn-sm btn-primary swap"
-              title={t("btnTakeoverTitle")}
-              onClick={() => {
-                toast(t("toastTakeoverStarted", { name: p.name, port: p.port }));
-                takeoverProject(p.id);
-              }}
-            >
-              <ArrowRightLeft size={12} /> {t("btnTakeover")}
+        <div className="card-foot-primary">
+          {status === "starting" ? (
+            <button className="btn btn-sm" disabled key="starting">
+              <RotateCw size={13} className="spin" /> {t("btnStarting")}
             </button>
-            <ConfirmButton
-              small
-              label={t("btnStopExternal")}
-              armedLabel={t("btnStopExternalConfirm")}
-              onConfirm={async () => {
-                await stopExternalProcess(p.port, external.pid);
-                toast(t("toastStoppedExternal", { port: p.port }));
-              }}
-            />
-          </div>
-        ) : (
-          <button className="btn btn-sm btn-primary swap" key="start" onClick={() => startProject(p.id)}>
-            <Play size={12} fill="currentColor" /> {t("btnStart")}
+          ) : active ? (
+            <button className="btn btn-sm swap" key="stop" onClick={() => stopProject(p.id)}>
+              <Square size={12} fill="currentColor" /> {t("btnStop")}
+            </button>
+          ) : status === "external" && external ? (
+            <div className="flex items-center gap-1.5" key="external">
+              <button
+                className="btn btn-sm btn-primary swap"
+                title={t("btnTakeoverTitle")}
+                onClick={() => {
+                  toast(t("toastTakeoverStarted", { name: p.name, port: p.port }));
+                  takeoverProject(p.id);
+                }}
+              >
+                <ArrowRightLeft size={12} /> {t("btnTakeover")}
+              </button>
+              <ConfirmButton
+                small
+                label={t("btnStopExternal")}
+                armedLabel={t("btnStopExternalConfirm")}
+                onConfirm={async () => {
+                  await stopExternalProcess(p.port, external.pid);
+                  toast(t("toastStoppedExternal", { port: p.port }));
+                }}
+              />
+            </div>
+          ) : (
+            <button className="btn btn-sm btn-primary swap" key="start" onClick={() => startProject(p.id)}>
+              <Play size={12} fill="currentColor" /> {t("btnStart")}
+            </button>
+          )}
+        </div>
+        <div className="card-actions">
+          <button className="icon-btn" title={t("tipConsole")} aria-label={t("tipConsole")} onClick={() => openConsole(p.id)}>
+            <Terminal size={15} />
           </button>
-        )}
-        <span className="flex-1" />
-        <button
-          className="icon-btn" title={t("tipOpenBrowser")} aria-label={t("tipOpenBrowser")}
-          disabled={!reachable}
-          onClick={() => api.openInBrowser(url).catch((e) => toast(errorMessage(e), "error"))}
-        >
-          <ExternalLink size={15} />
-        </button>
-        <button
-          className="icon-btn" title={t("tipRefreshPreview")} aria-label={t("tipRefreshPreview")}
-          disabled={!reachable || busy}
-          onClick={() => refreshThumb(p.id)}
-        >
-          <RotateCw size={15} className={busy ? "spin" : ""} />
-        </button>
-        <button className="icon-btn" title={t("tipConsole")} aria-label={t("tipConsole")} onClick={() => openConsole(p.id)}>
-          <Terminal size={15} />
-        </button>
-        <button
-          className="icon-btn" title={t("tipOpenFolder")} aria-label={t("tipOpenFolder")}
-          onClick={() => api.openFolder(p.path).catch((e) => toast(errorMessage(e), "error"))}
-        >
-          <FolderOpen size={15} />
-        </button>
-        <button
-          className="icon-btn" title={t("tipOpenEditor")} aria-label={t("tipOpenEditor")}
-          onClick={() =>
-            api.openInEditor(p.path).catch((e) => {
-              const msg = errorMessage(e);
-              toast(msg.includes("not found in PATH") ? t("errVsCodeNotFound") : msg, "error");
-            })
-          }
-        >
-          <Code2 size={15} />
-        </button>
-        <button
-          className="icon-btn" title={t("tipOpenTerminal")} aria-label={t("tipOpenTerminal")}
-          onClick={() => api.openInTerminal(p.path).catch((e) => toast(errorMessage(e), "error"))}
-        >
-          <SquareTerminal size={15} />
-        </button>
-        <button className="icon-btn" title={t("tipEditProject")} aria-label={t("tipEditProject")} onClick={() => openPanel({ mode: "edit", projectId: p.id })}>
-          <Pencil size={15} />
-        </button>
+          <button
+            className="icon-btn" title={t("tipOpenEditor")} aria-label={t("tipOpenEditor")}
+            onClick={() =>
+              api.openInEditor(p.path).catch((e) => {
+                const msg = errorMessage(e);
+                toast(msg.includes("not found in PATH") ? t("errVsCodeNotFound") : msg, "error");
+              })
+            }
+          >
+            <Code2 size={15} />
+          </button>
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              className={`icon-btn ${menuOpen ? "is-open" : ""}`}
+              title={t("tipMoreActions")}
+              aria-label={t("tipMoreActions")}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal size={15} />
+            </button>
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  className="popover popover-up card-menu"
+                  role="menu"
+                  aria-label={t("tipMoreActions")}
+                  initial={{ opacity: 0, y: 4, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                  transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    disabled={!reachable}
+                    onClick={() => runMenuAction(() => {
+                      api.openInBrowser(url).catch((e) => toast(errorMessage(e), "error"));
+                    })}
+                  >
+                    <ExternalLink size={14} /> {t("tipOpenBrowser")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    disabled={!reachable}
+                    onClick={() => runMenuAction(() => setQrOpen(true))}
+                  >
+                    <QrCode size={14} /> {t("menuOpenPhoneQr")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    onClick={() => runMenuAction(() => {
+                      api.openInTerminal(p.path).catch((e) => toast(errorMessage(e), "error"));
+                    })}
+                  >
+                    <SquareTerminal size={14} /> {t("tipOpenTerminal")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    onClick={() => runMenuAction(() => {
+                      api.openFolder(p.path).catch((e) => toast(errorMessage(e), "error"));
+                    })}
+                  >
+                    <FolderOpen size={14} /> {t("tipOpenFolder")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    disabled={!reachable || busy}
+                    onClick={() => runMenuAction(() => refreshThumb(p.id))}
+                  >
+                    <RotateCw size={14} className={busy ? "spin" : ""} /> {t("tipRefreshPreview")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`popover-item ${p.pinned ? "is-accent" : ""}`}
+                    onClick={() => runMenuAction(() => toggleProjectPin(p.id))}
+                  >
+                    <Pin size={14} fill={p.pinned ? "currentColor" : "none"} /> {p.pinned ? t("tipUnpin") : t("tipPin")}
+                  </button>
+                  <div className="popover-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="popover-item"
+                    onClick={() => runMenuAction(() => openPanel({ mode: "edit", projectId: p.id }))}
+                  >
+                    <Pencil size={14} /> {t("menuEdit")}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
+      <AnimatePresence>{qrOpen && <QrModal p={p} onClose={() => setQrOpen(false)} />}</AnimatePresence>
     </motion.article>
   );
 }

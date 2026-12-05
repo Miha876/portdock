@@ -5,7 +5,7 @@ import type { LogLine, Project, RadarEntry, RuntimeInfo, ThumbInfo } from "../li
 
 const now = Date.now();
 const P = (id: string, name: string, path: string, kind: Project["kind"], command: string | null, port: number): Project => ({
-  id, name, path, kind, command, port, env: {}, portEnvVar: "PORT", autoStart: false, createdAt: now,
+  id, name, path, kind, command, port, env: {}, portEnvVar: "PORT", autoStart: false, pinned: false, createdAt: now,
 });
 
 const projects: Project[] = [
@@ -102,7 +102,7 @@ export function installMock() {
   let settings = {
     radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
     browserPath: null as string | null, theme: "dark" as "system" | "dark" | "light",
-    language: "en" as "system" | "ru" | "en", startMinimized: false,
+    language: "en" as "system" | "ru" | "en", startMinimized: false, launchAtStartup: false,
     autoCheckUpdates: true,
   };
 
@@ -114,8 +114,10 @@ export function installMock() {
         case "get_settings": return settings;
         case "set_settings": settings = a.settings; return settings;
         case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05", os: "Windows 11 (26100)" };
+        case "get_lan_ip": return "192.168.1.42";
         case "list_runtime": return Object.values(runtime);
         case "get_radar": case "scan_ports_now": return radar;
+        case "set_radar_mode": return null;
         case "list_thumbnails": return Object.values(thumbs);
         case "get_logs": return logs[a.id] ?? [];
         case "clear_logs": logs[a.id] = []; return null;
@@ -124,9 +126,21 @@ export function installMock() {
         case "detect_project":
           return { kind: "node", framework: "vite", name: "new-app", suggestedCommand: "npm run dev -- --port {PORT} --strictPort", scripts: ["dev", "build", "preview"], suggestedScript: "dev", suggestedPort: 5174, portEnvVar: "PORT" };
         case "plugin:dialog|open": return "C:\\dev\\new-app";
-        case "add_project": { const p = { ...a.draft, id: crypto.randomUUID(), createdAt: Date.now() }; projects.push(p); return p; }
+        case "add_project": { const p = { ...a.draft, pinned: Boolean(a.draft?.pinned), id: crypto.randomUUID(), createdAt: Date.now() }; projects.push(p); return p; }
         case "update_project": { const i = projects.findIndex((p) => p.id === a.project.id); projects[i] = a.project; return a.project; }
-        case "delete_project": { const i = projects.findIndex((p) => p.id === a.id); if (i >= 0) projects.splice(i, 1); return null; }
+        case "toggle_project_pin": {
+          const i = projects.findIndex((p) => p.id === a.id);
+          if (i < 0) throw new Error(`project ${a.id} not found`);
+          projects[i] = { ...projects[i], pinned: !projects[i].pinned };
+          return projects[i];
+        }
+        case "delete_project":
+        case "delete_project_from_disk": {
+          const i = projects.findIndex((p) => p.id === a.id);
+          if (i >= 0) projects.splice(i, 1);
+          delete runtime[a.id];
+          return null;
+        }
         case "start_project": case "restart_project": {
           const p = projects.find((x) => x.id === a.id)!;
           runtime[p.id] = { id: p.id, status: "starting", pid: 5000 + Math.floor(Math.random() * 999), port: p.port, uptimeSecs: 0, cpu: 0, memBytes: 0 };

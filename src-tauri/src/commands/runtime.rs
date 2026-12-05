@@ -17,6 +17,21 @@ pub struct AppInfo {
     pub os: String,
 }
 
+/// Determine the local IPv4 address of the default outbound interface without sending packets.
+pub fn detect_lan_ip() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip.to_string()),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub fn get_lan_ip() -> Option<String> {
+    detect_lan_ip()
+}
+
 #[tauri::command]
 pub fn get_app_info() -> AppInfo {
     AppInfo {
@@ -148,4 +163,18 @@ pub fn open_in_terminal(path: String) -> Result<()> {
 #[allow(dead_code)]
 fn _kind_is_static(p: &Project) -> bool {
     p.kind == ProjectKind::Static
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_lan_ip_returns_valid_non_loopback_ipv4_when_available() {
+        if let Some(ip_str) = get_lan_ip() {
+            let ip: std::net::Ipv4Addr = ip_str.parse().expect("get_lan_ip must return valid IPv4");
+            assert!(!ip.is_loopback(), "LAN IP must not be loopback");
+            assert!(!ip.is_unspecified(), "LAN IP must not be 0.0.0.0");
+        }
+    }
 }

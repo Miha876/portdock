@@ -40,6 +40,10 @@ pub fn open_in_terminal(path: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn set_launch_at_startup(_enabled: bool) -> Result<()> {
+    Ok(())
+}
+
 pub fn shell_command(command_line: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("sh");
     c.args(["-c", command_line]);

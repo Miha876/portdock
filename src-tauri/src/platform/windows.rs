@@ -235,6 +235,45 @@ pub fn open_in_terminal(path: &str) -> Result<()> {
     Ok(())
 }
 
+const RUN_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_REG_VALUE: &str = "PortDock";
+
+pub fn set_launch_at_startup(enabled: bool) -> Result<()> {
+    if enabled {
+        let exe = std::env::current_exe()
+            .map_err(|e| AppError::msg(format!("Failed to locate PortDock executable: {e}")))?;
+        let value = format!("\"{}\" --minimized", exe.display());
+        let out = std::process::Command::new("reg.exe")
+            .args(["add", RUN_REG_KEY, "/v", RUN_REG_VALUE, "/t", "REG_SZ", "/d", &value, "/f"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()?;
+        if !out.status.success() {
+            let text = format!("{}{}", decode_oem(&out.stdout), decode_oem(&out.stderr));
+            return Err(AppError::msg(format!("Failed to enable Windows startup: {}", text.trim())));
+        }
+        return Ok(());
+    }
+
+    // Only delete if the registry value currently exists so disabling is idempotent across OS locales.
+    let query = std::process::Command::new("reg.exe")
+        .args(["query", RUN_REG_KEY, "/v", RUN_REG_VALUE])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if !query.status.success() {
+        return Ok(());
+    }
+
+    let out = std::process::Command::new("reg.exe")
+        .args(["delete", RUN_REG_KEY, "/v", RUN_REG_VALUE, "/f"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if !out.status.success() {
+        let text = format!("{}{}", decode_oem(&out.stdout), decode_oem(&out.stderr));
+        return Err(AppError::msg(format!("Failed to disable Windows startup: {}", text.trim())));
+    }
+    Ok(())
+}
+
 pub fn shell_command(command_line: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("cmd");
     // raw_arg keeps the user's quoting intact instead of re-escaping it.

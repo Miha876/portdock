@@ -150,6 +150,9 @@ export function SettingsView() {
             <Row title={t("settingStartHiddenTitle")} hint={t("settingStartHiddenHint")}>
               <Switch label={t("settingStartHiddenTitle")} checked={settings.startMinimized} onChange={(startMinimized) => patch({ startMinimized })} />
             </Row>
+            <Row title={t("settingLaunchAtStartupTitle")} hint={t("settingLaunchAtStartupHint")}>
+              <Switch label={t("settingLaunchAtStartupTitle")} checked={settings.launchAtStartup} onChange={(launchAtStartup) => patch({ launchAtStartup })} />
+            </Row>
           </Group>
           <Group title={t("groupPreviews")}>
             <Row title={t("settingAutoThumbTitle")} hint={t("settingAutoThumbHint")}>

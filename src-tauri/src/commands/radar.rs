@@ -3,7 +3,7 @@ use crate::config::Project;
 use crate::detect;
 use crate::error::{AppError, Result};
 use crate::platform;
-use crate::radar::RadarEntry;
+use crate::radar::{RadarEntry, RadarMode};
 use crate::state::AppState;
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -16,6 +16,13 @@ pub async fn scan_ports_now(state: State<'_, AppState>) -> Result<Vec<RadarEntry
 #[tauri::command]
 pub fn get_radar(state: State<'_, AppState>) -> Vec<RadarEntry> {
     state.radar.latest()
+}
+
+#[tauri::command]
+pub fn set_radar_mode(state: State<'_, AppState>, mode: String) -> Result<()> {
+    let parsed: RadarMode = mode.parse()?;
+    state.radar.set_mode(parsed);
+    Ok(())
 }
 
 /// Kill only a PID that is currently the owner of a listening port we have seen.

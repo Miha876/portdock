@@ -98,6 +98,7 @@ impl ConfigStore {
             env: d.env,
             port_env_var: d.port_env_var,
             auto_start: d.auto_start,
+            pinned: d.pinned,
             created_at: now_ms(),
         };
         g.projects.push(p.clone());
@@ -115,6 +116,19 @@ impl ConfigStore {
             .ok_or_else(|| AppError::NotFound(format!("project {}", p.id)))?;
         let created = slot.created_at;
         *slot = Project { created_at: created, command: p.command.filter(|c| !c.trim().is_empty()), ..p };
+        let out = slot.clone();
+        Self::write(&self.path, &g)?;
+        Ok(out)
+    }
+
+    pub fn toggle_pin(&self, id: &str) -> Result<Project> {
+        let mut g = self.cfg.lock().unwrap();
+        let slot = g
+            .projects
+            .iter_mut()
+            .find(|x| x.id == id)
+            .ok_or_else(|| AppError::NotFound(format!("project {id}")))?;
+        slot.pinned = !slot.pinned;
         let out = slot.clone();
         Self::write(&self.path, &g)?;
         Ok(out)
@@ -151,6 +165,7 @@ mod tests {
             env: Default::default(),
             port_env_var: "PORT".into(),
             auto_start: false,
+            pinned: false,
         }
     }
 
@@ -205,7 +220,26 @@ mod tests {
         let s = ConfigStore::load(file).unwrap();
         let p = s.get("x").unwrap();
         assert_eq!(p.port_env_var, "PORT");
+        assert!(!p.pinned);
         assert_eq!(s.settings().radar_interval_secs, 3);
+        assert!(!s.settings().launch_at_startup);
         assert!(s.settings().auto_check_updates);
+    }
+
+    #[test]
+    fn toggle_pin_persists() {
+        let dir = tmp_dir("pin");
+        let file = dir.join("config.json");
+        let s = ConfigStore::load(file.clone()).unwrap();
+        let p = s.add(draft(&dir, "pinned-app", 4100)).unwrap();
+        assert!(!p.pinned);
+
+        let p1 = s.toggle_pin(&p.id).unwrap();
+        assert!(p1.pinned);
+        assert!(ConfigStore::load(file.clone()).unwrap().get(&p.id).unwrap().pinned);
+
+        let p2 = s.toggle_pin(&p.id).unwrap();
+        assert!(!p2.pinned);
+        assert!(!ConfigStore::load(file).unwrap().get(&p.id).unwrap().pinned);
     }
 }

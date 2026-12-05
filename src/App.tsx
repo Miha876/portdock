@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ConsoleDrawer } from "./components/ConsoleDrawer";
 import { LibraryView } from "./components/LibraryView";
 import { ProjectPanel } from "./components/ProjectPanel";
@@ -29,6 +29,28 @@ export default function App() {
   const view = useStore((s) => s.view);
   const theme = useStore((s) => s.settings.theme);
   useTheme(theme);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const internals = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: unknown } }).__TAURI_INTERNALS__;
+    if (!internals?.metadata) return; // browser / mock mode
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => getCurrentWindow().onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter" || p.type === "over") setDragging(true);
+        else if (p.type === "leave") setDragging(false);
+        else if (p.type === "drop") {
+          setDragging(false);
+          const path = p.paths[0];
+          if (path) useStore.getState().openPanel({ mode: "add", initialPath: path });
+        }
+      }))
+      .then((fn) => { if (disposed) fn(); else unlisten = fn; })
+      .catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
 
   useEffect(() => {
     useStore.getState().init().catch((e) => useStore.getState().toast(String(e), "error"));
@@ -71,6 +93,9 @@ export default function App() {
         </main>
         <ProjectPanel />
         <Toasts />
+        {dragging && (
+          <div className="drop-overlay" role="status"><div>{t("dropOverlay")}</div></div>
+        )}
       </div>
     </MotionConfig>
   );

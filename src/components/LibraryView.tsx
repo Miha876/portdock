@@ -1,6 +1,7 @@
-import { Plus, Search } from "lucide-react";
+import { Check, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ProjectKind } from "../lib/types";
 import { useT } from "../lib/i18n";
 import { isActive, useStore } from "../store";
 import { ProjectCard } from "./ProjectCard";
@@ -45,8 +46,73 @@ function EmptyLibrary() {
   );
 }
 
+const KINDS: ProjectKind[] = ["static", "node", "python", "custom"];
+
+function FilterMenu({ value, onChange }: { value: ProjectKind | null; onChange: (k: ProjectKind | null) => void }) {
+  const { t, kindLabel } = useT();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); setOpen(false); }
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const pick = (k: ProjectKind | null) => { onChange(k); setOpen(false); };
+  const items: { k: ProjectKind | null; label: string }[] = [
+    { k: null, label: t("filterAll") },
+    ...KINDS.map((k) => ({ k, label: kindLabel(k) })),
+  ];
+
+  return (
+    <div ref={ref} className="relative flex items-center gap-1">
+      <button
+        type="button"
+        className="btn btn-lg relative"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={value ? { borderColor: "var(--accent-fg)", color: "var(--accent-fg)" } : undefined}
+      >
+        <SlidersHorizontal size={14} />
+        {value ? kindLabel(value) : t("filterBtn")}
+      </button>
+      {value && (
+        <button type="button" className="icon-btn" title={t("filterReset")} aria-label={t("filterReset")} onClick={() => onChange(null)}>
+          <X size={14} />
+        </button>
+      )}
+      {open && (
+        <div className="popover" role="menu" aria-label={t("filterByType")}>
+          <div className="popover-label">{t("filterByType")}</div>
+          {items.map(({ k, label }) => (
+            <button
+              key={k ?? "all"} type="button" role="menuitemradio" className="popover-item"
+              aria-checked={value === k} onClick={() => pick(k)}
+            >
+              <span className="flex-1">{label}</span>
+              {value === k && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LibraryView() {
-  const { t } = useT();
+  const { t, kindLabel } = useT();
   const projects = useStore((s) => s.projects);
   const runtime = useStore((s) => s.runtime);
   const radar = useStore((s) => s.radar);
@@ -54,6 +120,7 @@ export function LibraryView() {
   const consoleOpen = useStore((s) => s.consoleId !== null);
   const consoleHeight = useStore((s) => s.consoleHeight);
   const [q, setQ] = useState("");
+  const [kind, setKind] = useState<ProjectKind | null>(null);
 
   const runningCount = projects.filter(
     (p) =>
@@ -63,14 +130,17 @@ export function LibraryView() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return projects.filter(
+    const filtered = projects.filter(
       (p) =>
-        !needle ||
-        p.name.toLowerCase().includes(needle) ||
-        String(p.port).includes(needle) ||
-        p.path.toLowerCase().includes(needle),
+        (!kind || p.kind === kind) &&
+        (!needle ||
+          p.name.toLowerCase().includes(needle) ||
+          String(p.port).includes(needle) ||
+          p.path.toLowerCase().includes(needle)),
     );
-  }, [projects, q]);
+    // stable partition: pinned first, original order otherwise
+    return [...filtered.filter((p) => p.pinned), ...filtered.filter((p) => !p.pinned)];
+  }, [projects, q, kind]);
 
   return (
     <>
@@ -89,6 +159,7 @@ export function LibraryView() {
         </div>
         <span className="flex-1" />
         {projects.length > 0 && (
+          <>
           <label className="relative">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-2 text-faint" />
             <input
@@ -100,6 +171,8 @@ export function LibraryView() {
               aria-label={t("filterProjectsAria")}
             />
           </label>
+          <FilterMenu value={kind} onChange={setKind} />
+          </>
         )}
         <button className="btn btn-primary btn-lg" onClick={() => openPanel({ mode: "add" })}>
           <Plus size={15} strokeWidth={2.2} /> {t("addProject")} <kbd>Ctrl N</kbd>
@@ -109,7 +182,7 @@ export function LibraryView() {
         {projects.length === 0 ? (
           <EmptyLibrary />
         ) : list.length === 0 ? (
-          <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q })}</p>
+          <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q: q.trim() || (kind ? kindLabel(kind) : "") })}</p>
         ) : (
           <div className="card-grid">
             <AnimatePresence mode="popLayout">
