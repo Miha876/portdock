@@ -87,16 +87,37 @@ pub struct ProjectDraft {
     pub pinned: bool,
 }
 
+/// A named group of projects that can be started or stopped together.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Stack {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub project_ids: Vec<String>,
+}
+
+/// Payload for creating a stack (no id yet).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct StackDraft {
+    pub name: String,
+    #[serde(default)]
+    pub project_ids: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
     pub version: u32,
     pub settings: Settings,
     pub projects: Vec<Project>,
+    #[serde(default)]
+    pub stacks: Vec<Stack>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { version: CONFIG_VERSION, settings: Settings::default(), projects: vec![] }
+        Self { version: CONFIG_VERSION, settings: Settings::default(), projects: vec![], stacks: vec![] }
     }
 }

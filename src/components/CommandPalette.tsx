@@ -1,6 +1,7 @@
 import {
   Code2,
   ExternalLink,
+  Layers,
   LayoutGrid,
   Pin,
   Play,
@@ -19,9 +20,19 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { shortPath } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api, errorMessage } from "../lib/ipc";
-import type { Project, RadarEntry, Status } from "../lib/types";
+import type { Project, RadarEntry, Stack, Status } from "../lib/types";
 import { isActive, useStore } from "../store";
 import { StatusDot } from "./ui";
+
+interface StackPaletteItem {
+  kind: "stack";
+  id: string;
+  stack: Stack;
+  memberNames: string;
+  activeCount: number;
+  total: number;
+  searchText: string;
+}
 
 interface ProjectItem {
   kind: "project";
@@ -45,11 +56,12 @@ interface CommandItem {
   run: () => void;
 }
 
-type PaletteItem = ProjectItem | CommandItem;
+type PaletteItem = StackPaletteItem | ProjectItem | CommandItem;
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, kindLabel, statusLabel } = useT();
   const projects = useStore((s) => s.projects);
+  const stacks = useStore((s) => s.stacks);
   const runtime = useStore((s) => s.runtime);
   const radar = useStore((s) => s.radar);
 
@@ -71,6 +83,26 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const raf = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(raf);
   }, [open]);
+
+  const stackItems = useMemo<StackPaletteItem[]>(() => {
+    return stacks.map((stack) => {
+      const members = stack.projectIds
+        .map((id) => projects.find((p) => p.id === id))
+        .filter((p): p is Project => Boolean(p));
+      const activeCount = members.filter((p) => isActive(runtime[p.id]?.status)).length;
+      const memberNames = members.map((p) => p.name).join(", ");
+      const searchText = [stack.name, "stack", "связка", memberNames].join(" ").toLowerCase();
+      return {
+        kind: "stack",
+        id: `stack:${stack.id}`,
+        stack,
+        memberNames,
+        activeCount,
+        total: members.length,
+        searchText,
+      };
+    });
+  }, [stacks, projects, runtime]);
 
   const projectItems = useMemo<ProjectItem[]>(() => {
     const items = projects.map((p): ProjectItem => {
@@ -181,10 +213,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     ];
   }, [t, activeManagedCount, onClose]);
 
-  const { filteredProjects, filteredCommands, flatItems } = useMemo(() => {
+  const { filteredStacks, filteredProjects, filteredCommands, flatItems } = useMemo(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matchAll = (haystack: string) => tokens.every((tok) => haystack.includes(tok));
 
+    const fs = tokens.length === 0
+      ? stackItems
+      : stackItems.filter((item) => matchAll(item.searchText));
     const fp = tokens.length === 0
       ? projectItems
       : projectItems.filter((item) => matchAll(item.searchText));
@@ -193,11 +228,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       : commandItems.filter((item) => matchAll(`${item.label} ${item.keywords}`.toLowerCase()));
 
     return {
+      filteredStacks: fs,
       filteredProjects: fp,
       filteredCommands: fc,
-      flatItems: [...fp, ...fc] as PaletteItem[],
+      flatItems: [...fs, ...fp, ...fc] as PaletteItem[],
     };
-  }, [query, projectItems, commandItems]);
+  }, [query, stackItems, projectItems, commandItems]);
 
   // Keep selectedIndex within bounds when results change
   useEffect(() => {
@@ -231,9 +267,22 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
   };
 
+  const executeStack = (item: StackPaletteItem) => {
+    if (item.total === 0) return;
+    const s = useStore.getState();
+    onClose();
+    if (item.activeCount > 0) {
+      void s.stopStack(item.stack.id).then(() => s.toast(t("stackToastStopped", { name: item.stack.name })));
+    } else {
+      void s.startStack(item.stack.id).then(() => s.toast(t("stackToastStarted", { name: item.stack.name })));
+    }
+  };
+
   const executeItem = (item: PaletteItem) => {
     if (item.kind === "command") {
       item.run();
+    } else if (item.kind === "stack") {
+      executeStack(item);
     } else {
       executeProjectPrimary(item);
     }
@@ -301,13 +350,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const selectedItem = flatItems[selectedIndex];
   const enterHint =
-    selectedItem?.kind === "project"
-      ? selectedItem.reachable
-        ? t("btnOpen")
-        : selectedItem.status === "starting"
-          ? t("tipConsole")
-          : t("btnStart")
-      : t("cmdkHintRun");
+    selectedItem?.kind === "stack"
+      ? selectedItem.activeCount > 0
+        ? t("stackStopAll")
+        : t("stackStartAll")
+      : selectedItem?.kind === "project"
+        ? selectedItem.reachable
+          ? t("btnOpen")
+          : selectedItem.status === "starting"
+            ? t("tipConsole")
+            : t("btnStart")
+        : t("cmdkHintRun");
 
   itemRefs.current.length = flatItems.length;
 
@@ -370,10 +423,74 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 <div className="cmdk-empty">{t("cmdkEmpty", { q: query.trim() })}</div>
               ) : (
                 <>
+                  {filteredStacks.length > 0 && (
+                    <div className="cmdk-group" role="group" aria-label={t("cmdkGroupStacks")}>
+                      <div className="cmdk-group-label">{t("cmdkGroupStacks")}</div>
+                      {filteredStacks.map((item, idx) => {
+                        const selected = idx === selectedIndex;
+                        const anyActive = item.activeCount > 0;
+                        const allActive = item.total > 0 && item.activeCount === item.total;
+                        return (
+                          <div
+                            key={item.id}
+                            ref={(el) => {
+                              itemRefs.current[idx] = el;
+                            }}
+                            role="option"
+                            aria-selected={selected}
+                            className={`cmdk-item ${selected ? "is-selected" : ""}`}
+                            onMouseEnter={() => setSelectedIndex(idx)}
+                            onClick={() => executeStack(item)}
+                          >
+                            <span
+                              className="cmdk-cmd-icon"
+                              style={allActive ? { color: "var(--ok)" } : anyActive ? { color: "var(--accent-fg)" } : undefined}
+                              aria-hidden="true"
+                            >
+                              <Layers size={15} strokeWidth={1.9} />
+                            </span>
+                            <div className="cmdk-item-main">
+                              <div className="cmdk-item-title">
+                                <span className="truncate">{item.stack.name}</span>
+                                <span className={`chip tnum ${allActive ? "chip-ok" : anyActive ? "chip-accent" : ""}`}>
+                                  {item.activeCount}/{item.total}
+                                </span>
+                              </div>
+                              <div className="cmdk-item-sub">
+                                <span className="truncate">{item.memberNames || t("stackEmptyProjectsHint")}</span>
+                              </div>
+                            </div>
+                            <div
+                              className="cmdk-actions"
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className="cmdk-act-btn"
+                                disabled={item.total === 0}
+                                title={anyActive ? t("stackStopAll") : t("stackStartAll")}
+                                aria-label={anyActive ? t("stackStopAll") : t("stackStartAll")}
+                                onClick={() => executeStack(item)}
+                              >
+                                {anyActive ? (
+                                  <Square size={11} fill="currentColor" />
+                                ) : (
+                                  <Play size={12} fill="currentColor" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {filteredProjects.length > 0 && (
                     <div className="cmdk-group" role="group" aria-label={t("cmdkGroupProjects")}>
                       <div className="cmdk-group-label">{t("cmdkGroupProjects")}</div>
-                      {filteredProjects.map((item, idx) => {
+                      {filteredProjects.map((item, offset) => {
+                        const idx = filteredStacks.length + offset;
                         const selected = idx === selectedIndex;
                         const { project: p, status, active, reachable } = item;
                         return (
@@ -475,7 +592,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                     <div className="cmdk-group" role="group" aria-label={t("cmdkGroupCommands")}>
                       <div className="cmdk-group-label">{t("cmdkGroupCommands")}</div>
                       {filteredCommands.map((item, offset) => {
-                        const idx = filteredProjects.length + offset;
+                        const idx = filteredStacks.length + filteredProjects.length + offset;
                         const selected = idx === selectedIndex;
                         return (
                           <div
