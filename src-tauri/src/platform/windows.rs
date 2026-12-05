@@ -172,7 +172,25 @@ pub fn find_browser() -> Option<PathBuf> {
 }
 
 pub fn open_path_or_url(target: &str) -> Result<()> {
-    // explorer.exe takes the target as a single argument, so no shell metacharacter injection.
+    let is_http_url = target
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+        || target
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https://"));
+
+    if is_http_url {
+        // rundll32 url.dll,FileProtocolHandler opens URLs in the default browser without
+        // shell metacharacter parsing and preserves query strings (`?` / `&`), which
+        // explorer.exe mishandles by silently opening Documents.
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", target])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()?;
+        return Ok(());
+    }
+
+    // explorer.exe takes local paths as a single argument, so no shell metacharacter injection.
     std::process::Command::new("explorer.exe").arg(target).creation_flags(CREATE_NO_WINDOW).spawn()?;
     Ok(())
 }

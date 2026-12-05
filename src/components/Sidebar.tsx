@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Download, LayoutGrid, LoaderCircle, Radar, Settings } from "lucide-react";
+import { ArrowUpCircle, Download, LayoutGrid, LoaderCircle, Radar, Search, Settings } from "lucide-react";
 import { motion } from "motion/react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore, type View } from "../store";
@@ -12,7 +12,7 @@ export function Logo({ size = 22 }: { size?: number }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
   const { t } = useT();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
@@ -46,10 +46,22 @@ export function Sidebar() {
 
   return (
     <nav className="sidebar" aria-label="Main">
-      <div className="flex items-center gap-2 px-2 pb-4 pt-1">
+      <div className="flex items-center gap-2 px-2 pb-3 pt-1">
         <Logo />
         <span className="text-[15px] font-bold tracking-tight">PortDock</span>
       </div>
+      {onOpenPalette && (
+        <button
+          type="button"
+          className="sidebar-cmdk mb-3"
+          onClick={onOpenPalette}
+          title={`${t("cmdkTrigger")} (Ctrl+K)`}
+        >
+          <Search size={14} strokeWidth={2} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{t("cmdkTrigger")}</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+      )}
       <div className="grid gap-1.5">
         {items.map(({ view: v, label, icon: Icon, keys }) => {
           const selected = view === v;

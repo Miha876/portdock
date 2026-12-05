@@ -249,7 +249,30 @@ const en = {
   btnCopyDiagnostics: "Copy diagnostics",
   toastDiagnosticsCopied: "Diagnostics copied to clipboard",
   errCopyDiagnostics: "Failed to copy diagnostics",
+  toastReportAction: "Report",
+  toastBugReportOpened: "Opening GitHub — diagnostics copied",
+  toastBugReportOpenedNoCopy: "Opening GitHub bug report",
   toastDismissAria: "Dismiss",
+
+  // Command palette
+  cmdkAria: "Command palette",
+  cmdkTrigger: "Quick search",
+  cmdkPlaceholder: "Search projects, ports, stacks, or commands...",
+  cmdkClearAria: "Clear search",
+  cmdkGroupProjects: "Projects",
+  cmdkGroupCommands: "Commands",
+  cmdkGoLibrary: "Go to Library",
+  cmdkGoRadar: "Go to Radar",
+  cmdkGoSettings: "Go to Settings",
+  cmdkAddProject: "Add project",
+  cmdkCheckUpdates: "Check for updates",
+  cmdkStopAll: "Stop all projects",
+  cmdkStoppedAll: "Stopped all running projects",
+  cmdkNothingRunning: "No running projects to stop",
+  cmdkEmpty: "Nothing matches “{q}”.",
+  cmdkHintNavigate: "Navigate",
+  cmdkHintRun: "Run",
+  cmdkHintClose: "Close",
 };
 
 const ru: typeof en = {
@@ -491,7 +514,30 @@ const ru: typeof en = {
   btnCopyDiagnostics: "Скопировать диагностику",
   toastDiagnosticsCopied: "Диагностика скопирована в буфер обмена",
   errCopyDiagnostics: "Не удалось скопировать диагностику",
+  toastReportAction: "Сообщить",
+  toastBugReportOpened: "Открываю GitHub — диагностика скопирована",
+  toastBugReportOpenedNoCopy: "Открываю форму баг-репорта на GitHub",
   toastDismissAria: "Закрыть",
+
+  // Command palette
+  cmdkAria: "Палитра команд",
+  cmdkTrigger: "Быстрый поиск",
+  cmdkPlaceholder: "Поиск проектов, портов, стека или команд...",
+  cmdkClearAria: "Очистить поиск",
+  cmdkGroupProjects: "Проекты",
+  cmdkGroupCommands: "Команды",
+  cmdkGoLibrary: "Перейти в Библиотеку",
+  cmdkGoRadar: "Перейти в Радар",
+  cmdkGoSettings: "Перейти в Настройки",
+  cmdkAddProject: "Добавить проект",
+  cmdkCheckUpdates: "Проверить обновления",
+  cmdkStopAll: "Остановить все проекты",
+  cmdkStoppedAll: "Все запущенные проекты остановлены",
+  cmdkNothingRunning: "Нет запущенных проектов",
+  cmdkEmpty: "Ничего не найдено по запросу «{q}».",
+  cmdkHintNavigate: "Навигация",
+  cmdkHintRun: "Выполнить",
+  cmdkHintClose: "Закрыть",
 };
 
 export type Key = keyof typeof en;

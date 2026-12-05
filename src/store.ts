@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { maskUserPaths, openBugReport } from "./lib/bugReport";
 import { fmt, resolveLang } from "./lib/i18n";
 import { api, errorMessage, on } from "./lib/ipc";
 import type {
@@ -12,8 +13,10 @@ export interface ToastAction { label: string; onClick: () => void }
 export interface Toast { id: number; kind: "info" | "error"; text: string; action?: ToastAction }
 export interface ToastOptions { action?: ToastAction; durationMs?: number }
 export interface PanelState { mode: "add" | "edit"; projectId?: string; initialPath?: string }
+export interface RecentError { ts: number; view: View; message: string }
 
 const LOG_CAP = 3000;
+const MAX_RECENT_ERRORS = 10;
 const STARTUP_UPDATE_DELAY_MS = 2500;
 const STARTUP_UPDATE_RETRY_DELAY_MS = 30_000;
 const UPDATE_RECHECK_MS = 60 * 60 * 1000;
@@ -23,7 +26,7 @@ const DEFAULT_SETTINGS: Settings = {
   browserPath: null, theme: "system", language: "system", startMinimized: false,
   launchAtStartup: false, autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.4.1", gitHash: "dev", buildDate: "", os: "Windows" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.5.0", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;
@@ -36,6 +39,8 @@ interface Store {
   logs: Record<string, LogLine[]>;
   settings: Settings;
   view: View;
+  previousView: View | null;
+  recentErrors: RecentError[];
   settingsAnchor: SettingsSection | null;
   consoleId: string | null;
   consoleHeight: number;
@@ -51,6 +56,7 @@ interface Store {
   setConsoleHeight: (h: number) => void;
   openPanel: (p: PanelState | null) => void;
   toast: (text: string, kind?: Toast["kind"], options?: ToastOptions) => void;
+  recordError: (message: string, view?: View) => void;
   dismissToast: (id: number) => void;
 
   startProject: (id: string) => Promise<void>;
@@ -146,7 +152,7 @@ export const useStore = create<Store>((set, get) => {
     appInfo: DEFAULT_APP_INFO,
     projects: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
     settings: DEFAULT_SETTINGS,
-    view: "library", settingsAnchor: null, consoleId: null, consoleHeight: 300, panel: null, toasts: [],
+    view: "library", previousView: null, recentErrors: [], settingsAnchor: null, consoleId: null, consoleHeight: 300, panel: null, toasts: [],
     update: INITIAL_UPDATE_STATE,
 
     async init() {
@@ -244,20 +250,47 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setView: (view) => {
-      set({ view });
+      set((s) => (s.view === view ? s : { previousView: s.view, view }));
       syncRadarMode(view);
     },
     openSettingsAt: (section) => {
-      set({ view: "settings", settingsAnchor: section });
+      set((s) => ({
+        previousView: s.view === "settings" ? s.previousView : s.view,
+        view: "settings",
+        settingsAnchor: section,
+      }));
       syncRadarMode("settings");
     },
     clearSettingsAnchor: () => set({ settingsAnchor: null }),
     openConsole: (consoleId) => set({ consoleId }),
     setConsoleHeight: (consoleHeight) => set({ consoleHeight }),
     openPanel: (panel) => set({ panel }),
+    recordError(message, view) {
+      const cleaned = maskUserPaths(message.trim());
+      if (!cleaned) return;
+      set((s) => ({
+        recentErrors: [
+          ...s.recentErrors,
+          { ts: Date.now(), view: view ?? s.view, message: cleaned },
+        ].slice(-MAX_RECENT_ERRORS),
+      }));
+    },
     toast(text, kind = "info", options) {
       const id = toastSeq++;
-      const action = options?.action;
+      const currentView = get().view;
+      let action = options?.action;
+      if (kind === "error") {
+        get().recordError(text, currentView);
+        if (!action) {
+          const lang = resolveLang(get().settings.language);
+          action = {
+            label: fmt(lang, "toastReportAction"),
+            onClick: () => {
+              void openBugReport({ errorMessage: text, page: currentView });
+            },
+          };
+        }
+      }
       const duration = options?.durationMs ?? (kind === "error" ? 7000 : action ? 8000 : 3500);
       set((s) => ({ toasts: [...s.toasts, { id, kind, text, action }].slice(-4) }));
       setTimeout(() => get().dismissToast(id), duration);
