@@ -236,6 +236,7 @@ mod tests {
             port_env_var: "PORT".into(),
             auto_start: false,
             pinned,
+            lan_access: false,
             created_at: 1,
         }
     }

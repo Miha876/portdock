@@ -5,7 +5,7 @@ import type { LogLine, Project, RadarEntry, RuntimeInfo, Stack, ThumbInfo } from
 
 const now = Date.now();
 const P = (id: string, name: string, path: string, kind: Project["kind"], command: string | null, port: number): Project => ({
-  id, name, path, kind, command, port, env: {}, portEnvVar: "PORT", autoStart: false, pinned: false, createdAt: now,
+  id, name, path, kind, command, port, env: {}, portEnvVar: "PORT", autoStart: false, pinned: false, lanAccess: false, createdAt: now,
 });
 
 const projects: Project[] = [

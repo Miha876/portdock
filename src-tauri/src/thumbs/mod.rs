@@ -155,7 +155,7 @@ mod tests {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             l.local_addr().unwrap().port()
         };
-        let server = crate::static_server::start(site, port).unwrap();
+        let server = crate::static_server::start(site, port, false).unwrap();
 
         let store = Arc::new(ConfigStore::load(work.join("config.json")).unwrap());
         let thumbs = Thumbs::new(work.join("thumbs"), store, crate::events::noop()).unwrap();

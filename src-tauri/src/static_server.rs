@@ -1,4 +1,4 @@
-//! Embedded static file server (axum) bound to 0.0.0.0 (localhost + LAN).
+//! Embedded static file server (axum), bound to 127.0.0.1 by default or 0.0.0.0 when LAN access is enabled.
 
 use crate::error::{AppError, Result};
 use axum::http::{header, HeaderValue};
@@ -12,11 +12,12 @@ pub type ServerHandle = tauri::async_runtime::JoinHandle<()>;
 
 /// Bind synchronously (so port conflicts are reported immediately), then serve in the background.
 /// Aborting the returned handle drops the listener and frees the port.
-pub fn start(dir: PathBuf, port: u16) -> Result<ServerHandle> {
+pub fn start(dir: PathBuf, port: u16, lan_access: bool) -> Result<ServerHandle> {
     if !dir.is_dir() {
         return Err(AppError::msg(format!("Folder does not exist: {}", dir.display())));
     }
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let ip = if lan_access { [0, 0, 0, 0] } else { [127, 0, 0, 1] };
+    let addr = SocketAddr::from((ip, port));
     let std_listener = std::net::TcpListener::bind(addr)
         .map_err(|e| AppError::msg(format!("Cannot bind {addr}: {e}")))?;
     std_listener.set_nonblocking(true)?;

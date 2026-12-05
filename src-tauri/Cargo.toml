@@ -1,6 +1,6 @@
 [package]
 name = "portdock"
-version = "0.7.0"
+version = "0.7.1"
 description = "Lightweight local port manager and visual launcher for web projects"
 authors = ["Miha876"]
 license = "GPL-3.0-only"
