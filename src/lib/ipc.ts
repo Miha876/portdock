@@ -31,6 +31,8 @@ export const api = {
   clearLogs: (id: string) => invoke<void>("clear_logs", { id }),
   openInBrowser: (url: string) => invoke<void>("open_in_browser", { url }),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  openInEditor: (path: string) => invoke<void>("open_in_editor", { path }),
+  openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
   listThumbnails: () => invoke<ThumbInfo[]>("list_thumbnails"),
   refreshThumbnail: (id: string) => invoke<ThumbInfo>("refresh_thumbnail", { id }),
 };

@@ -14,6 +14,7 @@ pub struct AppInfo {
     pub version: String,
     pub git_hash: String,
     pub build_date: String,
+    pub os: String,
 }
 
 #[tauri::command]
@@ -22,6 +23,7 @@ pub fn get_app_info() -> AppInfo {
         version: env!("CARGO_PKG_VERSION").into(),
         git_hash: option_env!("PORTDOCK_GIT_HASH").unwrap_or("dev").into(),
         build_date: option_env!("PORTDOCK_BUILD_DATE").unwrap_or("").into(),
+        os: platform::os_version(),
     }
 }
 
@@ -125,6 +127,22 @@ pub fn open_folder(path: String) -> Result<()> {
         return Err(AppError::msg(format!("Folder does not exist: {path}")));
     }
     platform::open_path_or_url(&path)
+}
+
+#[tauri::command]
+pub fn open_in_editor(path: String) -> Result<()> {
+    if !Path::new(&path).is_dir() {
+        return Err(AppError::msg(format!("Folder does not exist: {path}")));
+    }
+    platform::open_in_editor(&path)
+}
+
+#[tauri::command]
+pub fn open_in_terminal(path: String) -> Result<()> {
+    if !Path::new(&path).is_dir() {
+        return Err(AppError::msg(format!("Folder does not exist: {path}")));
+    }
+    platform::open_in_terminal(&path)
 }
 
 #[allow(dead_code)]

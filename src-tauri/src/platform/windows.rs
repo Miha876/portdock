@@ -17,6 +17,7 @@ use windows::Win32::System::JobObjects::{
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 const AF_INET: u32 = 2;
 const AF_INET6: u32 = 23;
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
@@ -173,6 +174,64 @@ pub fn find_browser() -> Option<PathBuf> {
 pub fn open_path_or_url(target: &str) -> Result<()> {
     // explorer.exe takes the target as a single argument, so no shell metacharacter injection.
     std::process::Command::new("explorer.exe").arg(target).creation_flags(CREATE_NO_WINDOW).spawn()?;
+    Ok(())
+}
+
+fn find_vscode() -> Option<PathBuf> {
+    if let Some(path_env) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            for bin in ["code.cmd", "code.exe"] {
+                let candidate = dir.join(bin);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let pf = std::env::var("ProgramFiles").unwrap_or_default();
+    let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_default();
+    [
+        format!(r"{local}\Programs\Microsoft VS Code\bin\code.cmd"),
+        format!(r"{pf}\Microsoft VS Code\bin\code.cmd"),
+        format!(r"{pf86}\Microsoft VS Code\bin\code.cmd"),
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .find(|p| p.is_file())
+}
+
+pub fn open_in_editor(path: &str) -> Result<()> {
+    let vscode = find_vscode().ok_or_else(|| AppError::msg("VS Code (code) not found in PATH"))?;
+    std::process::Command::new(&vscode)
+        .arg(path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| AppError::msg(format!("Failed to launch VS Code: {e}")))?;
+    Ok(())
+}
+
+pub fn open_in_terminal(path: &str) -> Result<()> {
+    // Prefer Windows Terminal when installed.
+    if std::process::Command::new("wt").args(["-d", path]).spawn().is_ok() {
+        return Ok(());
+    }
+    // Fall back to PowerShell, then cmd.exe, each in its own visible console window.
+    if std::process::Command::new("powershell.exe")
+        .args(["-NoExit"])
+        .current_dir(path)
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn()
+        .is_ok()
+    {
+        return Ok(());
+    }
+    std::process::Command::new("cmd.exe")
+        .args(["/K"])
+        .current_dir(path)
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn()
+        .map_err(|e| AppError::msg(format!("Failed to open terminal: {e}")))?;
     Ok(())
 }
 

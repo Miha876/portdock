@@ -32,6 +32,7 @@ export interface AppInfo {
   version: string;
   gitHash: string;
   buildDate: string;
+  os: string;
 }
 
 export interface RuntimeInfo {

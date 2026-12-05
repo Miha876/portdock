@@ -109,6 +109,8 @@ pub fn run() {
             commands::runtime::clear_logs,
             commands::runtime::open_in_browser,
             commands::runtime::open_folder,
+            commands::runtime::open_in_editor,
+            commands::runtime::open_in_terminal,
             commands::thumbs::list_thumbnails,
             commands::thumbs::refresh_thumbnail,
         ])

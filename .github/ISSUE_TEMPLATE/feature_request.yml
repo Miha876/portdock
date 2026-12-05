@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an idea or improvement for PortDock
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the feature and the problem it would solve.
+  - type: textarea
+    id: feature-description
+    attributes:
+      label: Feature description
+      description: Describe the feature or change you would like to see.
+      placeholder: I would like PortDock to...
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Explain the use case or limitation you are running into.
+      placeholder: This would help when...
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add examples, alternatives you considered, screenshots, or any other useful context.
+      placeholder: Add any other context here.
+    validations:
+      required: false

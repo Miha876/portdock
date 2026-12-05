@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
+  id-token: write
+  attestations: write
 
 jobs:
   publish-tauri:
@@ -66,3 +70,31 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Package and upload portable Windows ZIP
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content -Raw "src-tauri/tauri.conf.json" | ConvertFrom-Json).version
+          $archive = "PortDock_${version}_x64-portable.zip"
+          $files = @("src-tauri/target/release/portdock.exe", "LICENSE", "README.md")
+          Compress-Archive -Path $files -DestinationPath $archive -Force
+          gh release upload "v$version" $archive --clobber
+
+      - name: Generate build provenance attestation
+        if: matrix.platform == 'windows-latest'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            PortDock_*_x64-portable.zip
+
+      - name: Attest release binaries
+        if: matrix.platform == 'windows-latest'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            PortDock_*_x64-portable.zip

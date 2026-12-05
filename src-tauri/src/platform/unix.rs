@@ -24,6 +24,22 @@ pub fn open_path_or_url(target: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn open_in_editor(path: &str) -> Result<()> {
+    std::process::Command::new("code")
+        .arg(path)
+        .spawn()
+        .map_err(|_| AppError::msg("VS Code (code) not found in PATH"))?;
+    Ok(())
+}
+
+pub fn open_in_terminal(path: &str) -> Result<()> {
+    std::process::Command::new("x-terminal-emulator")
+        .current_dir(path)
+        .spawn()
+        .map_err(|e| AppError::msg(format!("Failed to open terminal: {e}")))?;
+    Ok(())
+}
+
 pub fn shell_command(command_line: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("sh");
     c.args(["-c", command_line]);

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PortDock — Local web project launcher &amp; port radar for Windows</title>
+  <meta name="description" content="PortDock is a ~2.5 MB native Windows utility built with Rust and Tauri v2. Launch local web projects, view live 16:10 previews, and inspect or take over listening ports." />
+  <meta name="theme-color" content="#12171c" />
+  <meta property="og:title" content="PortDock — Local web project launcher &amp; port radar for Windows" />
+  <meta property="og:description" content="A ~2.5 MB native Windows utility built with Rust and Tauri v2 for launching local web projects, live 16:10 previews, and smart port management." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/screenshot-library.png" />
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("portdock-theme");
+        var theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <a class="brand" href="#top" aria-label="PortDock home">
+          <img class="brand-icon" src="assets/app-icon.png" alt="" width="24" height="24" />
+          <span class="brand-name">PortDock</span>
+        </a>
+        <a
+          class="version-pill mono"
+          id="nav-version"
+          href="https://github.com/Miha876/portdock/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Latest release on GitHub"
+        >latest</a>
+      </div>
+
+      <nav class="topnav" aria-label="Primary">
+        <a class="nav-link" href="#demo" data-i18n="nav.preview">Preview</a>
+        <a class="nav-link" href="#features" data-i18n="nav.features">Features</a>
+        <a class="nav-link" href="#compare" data-i18n="nav.compare">Compare</a>
+        <a class="nav-link" href="https://github.com/Miha876/portdock" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="topbar-controls">
+        <div class="seg-control" role="group" aria-label="Language">
+          <button type="button" class="seg-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="seg-btn" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
+        <button
+          type="button"
+          class="icon-btn"
+          id="theme-toggle"
+          aria-label="Toggle color theme"
+          title="Toggle color theme"
+        >
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-copy">
+          <h1 class="hero-title" data-i18n="hero.title">Local web projects and ports, in one native window.</h1>
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            PortDock is a lightweight (~2.5 MB) Windows launcher and port radar built with Rust and Tauri v2. Start static sites, Node, or Python servers from one grid, watch live 16:10 thumbnails, and inspect or take over any listening port.
+          </p>
+        </div>
+
+        <div class="cta-row">
+          <a
+            class="btn btn-primary"
+            id="btn-download-exe"
+            href="https://github.com/Miha876/portdock/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span class="btn-label" data-i18n="hero.downloadExe">Download for Windows</span>
+            <span class="btn-meta mono" id="exe-meta">~2.5 MB .exe</span>
+          </a>
+
+          <a
+            class="btn btn-secondary"
+            id="btn-download-zip"
+            href="https://github.com/Miha876/portdock/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+              <path d="m3.3 7 8.7 5 8.7-5"></path>
+              <path d="M12 22V12"></path>
+            </svg>
+            <span class="btn-label" data-i18n="hero.downloadZip">Portable (.zip)</span>
+            <span class="btn-meta mono" id="zip-meta" hidden></span>
+          </a>
+
+          <a
+            class="btn btn-quiet"
+            href="https://github.com/Miha876/portdock"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
+            </svg>
+            <span data-i18n="hero.github">GitHub</span>
+          </a>
+        </div>
+
+        <dl class="spec-strip" aria-label="Technical specifications">
+          <div class="spec-item">
+            <dt data-i18n="spec.platformLabel">Platform</dt>
+            <dd class="mono">Windows 10 / 11 x64</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="spec.stackLabel">Runtime</dt>
+            <dd class="mono">Rust + Tauri v2</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="spec.sizeLabel">Installer</dt>
+            <dd class="mono" id="spec-size">~2.5 MB</dd>
+          </div>
+          <div class="spec-item">
+            <dt data-i18n="spec.licenseLabel">License</dt>
+            <dd class="mono">GPLv3</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="showcase" id="demo" aria-label="Application preview">
+      <div class="container">
+        <div class="app-window">
+          <div class="window-bar">
+            <div class="window-title">
+              <img src="assets/app-icon.png" alt="" width="16" height="16" />
+              <span>PortDock</span>
+            </div>
+
+            <div class="window-tabs" role="tablist" aria-label="Preview views">
+              <button
+                type="button"
+                class="window-tab is-active"
+                role="tab"
+                id="tab-demo"
+                aria-selected="true"
+                aria-controls="panel-stage"
+                data-view="demo"
+                data-i18n="demo.tabDemo"
+              >Live Demo</button>
+              <button
+                type="button"
+                class="window-tab"
+                role="tab"
+                id="tab-library"
+                aria-selected="false"
+                aria-controls="panel-stage"
+                data-view="library"
+                data-i18n="demo.tabLibrary"
+              >Project Library</button>
+              <button
+                type="button"
+                class="window-tab"
+                role="tab"
+                id="tab-radar"
+                aria-selected="false"
+                aria-controls="panel-stage"
+                data-view="radar"
+                data-i18n="demo.tabRadar"
+              >Port Radar</button>
+            </div>
+
+            <div class="window-status mono" aria-hidden="true">
+              <span class="status-dot"></span>
+              <span>127.0.0.1</span>
+            </div>
+          </div>
+
+          <div class="window-stage" id="panel-stage" role="tabpanel" aria-labelledby="tab-demo">
+            <img
+              id="stage-img"
+              src="assets/demo.gif"
+              alt="PortDock desktop application showing project cards, live previews, and port radar"
+              width="1220"
+              height="740"
+              decoding="async"
+            />
+          </div>
+
+          <div class="window-caption">
+            <p id="stage-caption" data-i18n="demo.captionDemo">
+              Add a folder, start the dev server in one click, inspect stdout logs, and switch to Port Radar to check every active listener.
+            </p>
+            <span class="mono window-res" aria-hidden="true">16:10</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="features.heading">Built for local web workflows</h2>
+          <p class="section-lead" data-i18n="features.lead">
+            Every feature targets a specific friction of running multiple web projects on Windows.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-title-wrap">
+                <svg class="feature-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                </svg>
+                <h3 data-i18n="features.f1Title">Visual Project Library</h3>
+              </div>
+              <span class="tag mono">axum / node / py</span>
+            </div>
+            <p data-i18n="features.f1Body">
+              Point to any project folder and PortDock auto-detects Static HTML (served in-process by embedded Rust axum), Node.js (Vite, Next.js, Astro, Nuxt with npm, pnpm, or yarn), Python (FastAPI, Flask, Django), or custom commands, picking a free port automatically.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-title-wrap">
+                <svg class="feature-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="14" rx="2"></rect>
+                  <path d="M8 20h8"></path>
+                  <path d="M12 18v2"></path>
+                </svg>
+                <h3 data-i18n="features.f2Title">Live 16:10 Previews</h3>
+              </div>
+              <span class="tag mono">16:10 capture</span>
+            </div>
+            <p data-i18n="features.f2Body">
+              Once a server answers over HTTP, PortDock captures a crisp 16:10 thumbnail in the background via headless Edge or Chrome and caches it locally. Spot the right project visually, refresh thumbnails on demand, or launch straight into your browser.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-title-wrap">
+                <svg class="feature-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 3v3"></path>
+                  <path d="M12 12l5-5"></path>
+                </svg>
+                <h3 data-i18n="features.f3Title">Smart Port Radar &amp; Takeover</h3>
+              </div>
+              <span class="tag mono">TCP v4 / v6</span>
+            </div>
+            <p data-i18n="features.f3Body">
+              Scans listening TCP ports natively and probes HTTP responses to separate real websites from background services. If a project is already running outside PortDock, inspect its PID and RAM, stop the process tree, or take it over in one click.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-title-wrap">
+                <svg class="feature-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"></path>
+                </svg>
+                <h3 data-i18n="features.f4Title">Native Footprint, Tray &amp; Auto-updates</h3>
+              </div>
+              <span class="tag mono">~2.5 MB</span>
+            </div>
+            <p data-i18n="features.f4Body">
+              Compiled with Rust and Tauri v2 using Windows WebView2 instead of bundling Chromium. Includes live slide-up stdout/stderr logs, Windows Job Object process cleanup, system tray quick controls, Dark/Light themes, and signed auto-updates.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="compare.heading">How PortDock compares</h2>
+          <p class="section-lead" data-i18n="compare.lead">
+            Skip container overhead for everyday frontend and API work without losing track of terminal tabs.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="compare.colMetric">Dimension</th>
+                <th scope="col" class="col-portdock">PortDock</th>
+                <th scope="col" data-i18n="compare.colDocker">Docker Desktop</th>
+                <th scope="col" data-i18n="compare.colTerminal">Manual terminals</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" data-i18n="compare.r1Label">Footprint</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r1Pd">~2.5 MB installer, minimal RAM</span></td>
+                <td data-i18n="compare.r1Docker">GBs of RAM + Linux VM overhead</td>
+                <td data-i18n="compare.r1Term">Minimal, but tabs pile up fast</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="compare.r2Label">Project setup</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r2Pd">Pick a folder — auto-detects stack &amp; free port</span></td>
+                <td data-i18n="compare.r2Docker">Write Dockerfile &amp; compose.yml</td>
+                <td data-i18n="compare.r2Term">Remember scripts, flags, and ports</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="compare.r3Label">Visual preview</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r3Pd">Automatic 16:10 live site thumbnails</span></td>
+                <td data-i18n="compare.r3Docker">None</td>
+                <td data-i18n="compare.r3Term">None</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="compare.r4Label">Orphaned processes</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r4Pd">Killed cleanly via Windows Job Object</span></td>
+                <td data-i18n="compare.r4Docker">Container-scoped</td>
+                <td data-i18n="compare.r4Term">Stranded node / python processes</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="compare.r5Label">External servers</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r5Pd">Radar discovers, kills, or takes over</span></td>
+                <td data-i18n="compare.r5Docker">Only sees containers</td>
+                <td data-i18n="compare.r5Term">Manual netstat + taskkill</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="open-source">
+      <div class="container">
+        <div class="oss-panel">
+          <div class="oss-col">
+            <h2 class="oss-title" data-i18n="oss.licenseTitle">Open source under GPLv3</h2>
+            <p class="oss-body" data-i18n="oss.licenseBody">
+              PortDock is free and open-source software licensed under GNU GPLv3. No telemetry, no account required, and minimal locked-down Tauri capabilities — all process supervision and port scanning run locally in Rust.
+            </p>
+            <div class="oss-links">
+              <a class="text-link" href="https://github.com/Miha876/portdock" target="_blank" rel="noopener noreferrer" data-i18n="oss.sourceLink">Browse source code</a>
+              <a class="text-link" href="https://github.com/Miha876/portdock/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="oss.licenseLink">Read GPLv3 license</a>
+            </div>
+          </div>
+
+          <div class="oss-divider" aria-hidden="true"></div>
+
+          <div class="oss-col">
+            <h2 class="oss-title" data-i18n="oss.ciTitle">Transparent GitHub Actions builds</h2>
+            <p class="oss-body" data-i18n="oss.ciBody">
+              Every installer (.exe) and portable archive (.zip) is compiled directly from tagged source commits in public GitHub Actions workflows, with Rust tests and TypeScript typechecks run before release publishing.
+            </p>
+            <div class="oss-links">
+              <a class="text-link" href="https://github.com/Miha876/portdock/actions" target="_blank" rel="noopener noreferrer" data-i18n="oss.actionsLink">Inspect CI workflows</a>
+              <a class="text-link" href="https://github.com/Miha876/portdock/releases" target="_blank" rel="noopener noreferrer" data-i18n="oss.releasesLink">All GitHub releases</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/app-icon.png" alt="" width="18" height="18" />
+        <span>PortDock</span>
+        <span class="footer-sep" aria-hidden="true">/</span>
+        <span class="footer-copy" data-i18n="footer.copy">GPLv3 Open Source &copy; 2026 Miha876</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Miha876/portdock/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">Releases</a>
+        <a href="https://github.com/Miha876/portdock/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Issues</a>
+        <a href="https://github.com/Miha876/portdock" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

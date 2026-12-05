@@ -71,7 +71,10 @@ const en = {
   tipRefreshPreview: "Refresh preview",
   tipConsole: "Console",
   tipOpenFolder: "Open folder",
+  tipOpenEditor: "Open in VS Code",
+  tipOpenTerminal: "Open in terminal",
   tipEditProject: "Edit project",
+  errVsCodeNotFound: "VS Code (code) not found in PATH",
 
   // Console
   consoleAria: "Console",
@@ -199,6 +202,14 @@ const en = {
   groupAbout: "About",
   settingVersionTitle: "PortDock",
   settingVersionHint: "Local port manager and visual web project launcher.",
+  settingGitHubTitle: "GitHub repository",
+  settingGitHubHint: "Source code, releases, and changelog.",
+  settingSupportTitle: "Support & diagnostics",
+  settingSupportHint: "Report an issue or copy system info and recent logs.",
+  btnReportBug: "Report a bug",
+  btnCopyDiagnostics: "Copy diagnostics",
+  toastDiagnosticsCopied: "Diagnostics copied to clipboard",
+  errCopyDiagnostics: "Failed to copy diagnostics",
   toastDismissAria: "Dismiss",
 };
 
@@ -263,7 +274,10 @@ const ru: typeof en = {
   tipRefreshPreview: "Обновить превью",
   tipConsole: "Консоль",
   tipOpenFolder: "Открыть папку",
+  tipOpenEditor: "Открыть в VS Code",
+  tipOpenTerminal: "Открыть в терминале",
   tipEditProject: "Настройки проекта",
+  errVsCodeNotFound: "VS Code (code) не найден в PATH",
 
   // Console
   consoleAria: "Консоль",
@@ -391,6 +405,14 @@ const ru: typeof en = {
   groupAbout: "О программе",
   settingVersionTitle: "PortDock",
   settingVersionHint: "Лёгкий локальный менеджер портов и визуальный лаунчер веб-проектов.",
+  settingGitHubTitle: "Репозиторий GitHub",
+  settingGitHubHint: "Исходный код, релизы и история изменений.",
+  settingSupportTitle: "Поддержка и диагностика",
+  settingSupportHint: "Сообщить о проблеме или скопировать системную сводку и последние логи.",
+  btnReportBug: "Сообщить о баге",
+  btnCopyDiagnostics: "Скопировать диагностику",
+  toastDiagnosticsCopied: "Диагностика скопирована в буфер обмена",
+  errCopyDiagnostics: "Не удалось скопировать диагностику",
   toastDismissAria: "Закрыть",
 };
 

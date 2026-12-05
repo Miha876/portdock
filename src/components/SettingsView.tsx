@@ -1,9 +1,51 @@
-import { Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { Bug, Copy, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
 import { formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
+import { api, errorMessage } from "../lib/ipc";
 import type { Settings } from "../lib/types";
-import { useStore } from "../store";
+import { isActive, useStore } from "../store";
 import { Field, Segmented, Switch } from "./ui";
+
+const GITHUB_REPO_URL = "https://github.com/Miha876/portdock";
+const GITHUB_BUG_REPORT_URL = `${GITHUB_REPO_URL}/issues/new`;
+
+function maskUserPaths(text: string): string {
+  return text
+    .replace(/([A-Za-z]:\\Users\\)[^\\/\s"']+/gi, "$1<user>")
+    .replace(/(\/(?:Users|home)\/)[^\\/\s"']+/g, "$1<user>");
+}
+
+function buildDiagnosticsReport(): string {
+  const { appInfo, projects, runtime, logs } = useStore.getState();
+  const activeCount = projects.filter((p) => isActive(runtime[p.id]?.status)).length;
+  const crashedCount = projects.filter((p) => runtime[p.id]?.status === "error").length;
+  const projectNames = new Map(projects.map((p) => [p.id, p.name]));
+
+  const recentLogs = Object.values(logs)
+    .flat()
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-40)
+    .map((l) => {
+      const time = new Date(l.ts).toISOString().slice(11, 19);
+      const name = projectNames.get(l.id) ?? l.id;
+      return `[${time}] [${name}] [${l.stream}] ${maskUserPaths(l.text)}`;
+    });
+
+  const versionLine = appInfo.buildDate
+    ? `v${appInfo.version} (${appInfo.gitHash}, ${appInfo.buildDate})`
+    : `v${appInfo.version} (${appInfo.gitHash})`;
+
+  const lines = [
+    "PortDock Diagnostics",
+    `Version: ${versionLine}`,
+    `OS: ${appInfo.os || "unknown"}`,
+    `Projects: ${projects.length} total, ${activeCount} active, ${crashedCount} crashed`,
+    "",
+    `Recent logs (${recentLogs.length} lines):`,
+    ...(recentLogs.length > 0 ? recentLogs : ["(no logs)"]),
+  ];
+  return lines.join("\n");
+}
 
 function Row({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
@@ -232,6 +274,54 @@ export function SettingsView() {
                 {appInfo.buildDate ? ` · ${appInfo.buildDate}` : ""}
               </span>
             </Row>
+            <Row title={t("settingGitHubTitle")} hint={t("settingGitHubHint")}>
+              <button
+                type="button"
+                className="btn btn-ghost mono text-[12px]"
+                onClick={() => api.openInBrowser(GITHUB_REPO_URL).catch((e) => toast(errorMessage(e), "error"))}
+              >
+                Miha876/portdock
+                <ExternalLink size={13} strokeWidth={2} />
+              </button>
+            </Row>
+            <div className="flex flex-wrap items-center gap-4 py-3.5">
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{t("settingSupportTitle")}</div>
+                <div className="text-[12px] text-muted">{t("settingSupportHint")}</div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(buildDiagnosticsReport())
+                      .then(() => toast(t("toastDiagnosticsCopied")))
+                      .catch(() => toast(t("errCopyDiagnostics"), "error"));
+                  }}
+                >
+                  <Copy size={14} strokeWidth={2} />
+                  {t("btnCopyDiagnostics")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const params = new URLSearchParams({
+                      template: "bug_report.yml",
+                      version: `v${appInfo.version} (${appInfo.gitHash})`,
+                      os: appInfo.os || "Windows",
+                    });
+                    api
+                      .openInBrowser(`${GITHUB_BUG_REPORT_URL}?${params.toString()}`)
+                      .catch((e) => toast(errorMessage(e), "error"));
+                  }}
+                >
+                  <Bug size={14} strokeWidth={2} />
+                  {t("btnReportBug")}
+                </button>
+              </div>
+            </div>
           </Group>
         </div>
       </div>
