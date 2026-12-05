@@ -105,6 +105,24 @@ export type UpdatePhase =
   | "installing"
   | "error";
 
+export interface EnvFileData {
+  exists: boolean;
+  path: string;
+  content: string;
+}
+
+export interface TunnelInfo {
+  projectId: string;
+  port: number;
+  url: string;
+  pid: number;
+}
+
+export interface TunnelStatusEvent {
+  projectId: string;
+  tunnel: TunnelInfo | null;
+}
+
 export interface UpdateState {
   phase: UpdatePhase;
   version: string | null;

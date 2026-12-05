@@ -1,4 +1,4 @@
-import { AlertTriangle, FolderOpen, Plus, Search, Trash2, Unlink, Wand2, X } from "lucide-react";
+import { AlertTriangle, Copy, Eye, EyeOff, FileCode2, FolderOpen, Plus, Search, Trash2, Unlink, Wand2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
@@ -21,11 +21,266 @@ function fromProject(p: Project): Form {
   };
 }
 
+type EnvLine =
+  | { kind: "kv"; prefix: string; key: string; sep: string; value: string }
+  | { kind: "raw"; text: string };
+
+const ENV_KV_RE = /^(\s*(?:export\s+)?)([A-Za-z0-9_.-]*)(\s*=\s*)(.*)$/;
+
+function parseEnvLines(content: string): EnvLine[] {
+  if (!content) return [];
+  return content.split(/\r?\n/).map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return { kind: "raw", text: line };
+    const m = ENV_KV_RE.exec(line);
+    if (!m) return { kind: "raw", text: line };
+    return { kind: "kv", prefix: m[1], key: m[2], sep: m[3], value: m[4] };
+  });
+}
+
+function serializeEnvLines(lines: EnvLine[]): string {
+  return lines.map((l) => (l.kind === "kv" ? `${l.prefix}${l.key}${l.sep}${l.value}` : l.text)).join("\n");
+}
+
+function maskEnvContent(content: string): string {
+  return parseEnvLines(content)
+    .map((l) => (l.kind === "kv" ? `${l.prefix}${l.key}${l.sep}${l.value ? "••••••••" : ""}` : l.text))
+    .join("\n");
+}
+
+function EnvFileTab({ project, onClose }: { project: Project; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useStore((s) => s.toast);
+  const [loading, setLoading] = useState(true);
+  const [exists, setExists] = useState(false);
+  const [content, setContent] = useState("");
+  const [savedContent, setSavedContent] = useState("");
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [revealed, setRevealed] = useState<Record<number, boolean>>({});
+  const [viewMode, setViewMode] = useState<"table" | "raw">("table");
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setLoadErr(null);
+    api.readProjectEnv(project.id)
+      .then((res) => {
+        if (!alive) return;
+        setExists(res.exists);
+        setContent(res.content);
+        setSavedContent(res.content);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setLoadErr(errorMessage(e));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => { alive = false; };
+  }, [project.id]);
+
+  const lines = useMemo(() => parseEnvLines(content), [content]);
+  const kvRows = useMemo(
+    () => lines.map((line, index) => ({ line, index })).filter((x): x is { line: Extract<EnvLine, { kind: "kv" }>; index: number } => x.line.kind === "kv"),
+    [lines],
+  );
+  const dirty = content !== savedContent;
+
+  const updateLine = (index: number, patch: Partial<Extract<EnvLine, { kind: "kv" }>>) => {
+    const next = lines.map((l, i) => (i === index && l.kind === "kv" ? { ...l, ...patch } : l));
+    setContent(serializeEnvLines(next));
+  };
+
+  const removeLine = (index: number) => {
+    const next = lines.filter((_, i) => i !== index);
+    setContent(serializeEnvLines(next));
+    setRevealed({});
+  };
+
+  const addRow = () => {
+    const next: EnvLine[] = [...lines, { kind: "kv", prefix: "", key: "", sep: "=", value: "" }];
+    setContent(serializeEnvLines(next));
+  };
+
+  const copyValue = async (val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      toast(t("envToastValueCopied"));
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
+  const saveEnv = async () => {
+    setSaving(true);
+    try {
+      const res = await api.writeProjectEnv(project.id, content);
+      setExists(res.exists);
+      setContent(res.content);
+      setSavedContent(res.content);
+      toast(t("envToastSaved"));
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="panel-body">
+        {loading ? (
+          <div className="grid place-items-center py-12 text-muted">{t("envLoading")}</div>
+        ) : loadErr ? (
+          <div className="rounded-lg border border-line bg-raised p-3 text-[12.5px]" style={{ color: "var(--err)" }}>
+            {loadErr}
+          </div>
+        ) : !exists && content === "" ? (
+          <div className="grid justify-items-center gap-3 rounded-lg border border-line bg-raised px-4 py-8 text-center">
+            <FileCode2 size={22} className="text-faint" />
+            <p className="m-0 text-[12.5px] text-muted">{t("envNotFound")}</p>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setExists(true);
+                setContent("KEY=");
+              }}
+            >
+              <Plus size={13} /> {t("envCreateBtn")}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const next = !showAll;
+                  setShowAll(next);
+                  if (!next) setRevealed({});
+                }}
+              >
+                {showAll ? <EyeOff size={13} /> : <Eye size={13} />}
+                {showAll ? t("envHideValues") : t("envShowValues")}
+              </button>
+              <Segmented
+                label={t("panelTabEnv")}
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { value: "table", label: t("envModeTable") },
+                  { value: "raw", label: t("envModeRaw") },
+                ]}
+              />
+            </div>
+
+            {viewMode === "table" ? (
+              <div className="grid gap-2">
+                {kvRows.map(({ line, index }) => {
+                  const visible = showAll || !!revealed[index];
+                  return (
+                    <div key={index} className="flex items-center gap-1.5">
+                      <input
+                        className="input mono"
+                        style={{ width: "38%", flex: "none" }}
+                        placeholder="KEY"
+                        value={line.key}
+                        spellCheck={false}
+                        onChange={(e) => updateLine(index, { key: e.target.value })}
+                      />
+                      <input
+                        className="input mono min-w-0 flex-1"
+                        type={visible ? "text" : "password"}
+                        placeholder="value"
+                        value={line.value}
+                        spellCheck={false}
+                        autoComplete="off"
+                        onChange={(e) => updateLine(index, { value: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn flex-none"
+                        title={visible ? t("envHideRowAria") : t("envShowRowAria")}
+                        aria-label={visible ? t("envHideRowAria") : t("envShowRowAria")}
+                        onClick={() => setRevealed((r) => ({ ...r, [index]: !visible }))}
+                      >
+                        {visible ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn flex-none"
+                        title={t("envCopyValueAria")}
+                        aria-label={t("envCopyValueAria")}
+                        onClick={() => void copyValue(line.value)}
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn flex-none"
+                        aria-label={t("removeVarAria")}
+                        onClick={() => removeLine(index)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+                <div>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={addRow}>
+                    <Plus size={13} /> {t("btnAddVar")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                {!showAll && (
+                  <p className="m-0 rounded-lg border border-line bg-raised px-3 py-2 text-[12px] text-muted">
+                    {t("envRawMaskedHint")}
+                  </p>
+                )}
+                <textarea
+                  className="input mono"
+                  style={{ height: 280, padding: "8px 10px", resize: "vertical", lineHeight: 1.5 }}
+                  value={showAll ? content : maskEnvContent(content)}
+                  readOnly={!showAll}
+                  spellCheck={false}
+                  onChange={(e) => setContent(e.target.value)}
+                />
+              </div>
+            )}
+
+            <p className="m-0 text-[11.5px] text-faint">{t("envRestartHint")}</p>
+          </>
+        )}
+      </div>
+      <footer className="panel-foot">
+        <button type="button" className="btn" onClick={onClose}>{t("btnCancel")}</button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={loading || !!loadErr || saving || (!dirty && exists)}
+          onClick={() => void saveEnv()}
+        >
+          {saving ? t("envSavingBtn") : t("envSaveBtn")}
+        </button>
+      </footer>
+    </>
+  );
+}
+
 function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => void }) {
   const { t, kindLabel } = useT();
   const projects = useStore((s) => s.projects);
   const editing = panel.mode === "edit" ? projects.find((p) => p.id === panel.projectId) : undefined;
   const { toast, reloadProjects } = useStore.getState();
+
+  const [tab, setTab] = useState<"settings" | "env">("settings");
 
   const [f, setF] = useState<Form>(() => (editing ? fromProject(editing) : blank));
   const [det, setDet] = useState<StackDetection | null>(null);
@@ -157,6 +412,23 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
         </h2>
         <button className="icon-btn" onClick={onClose} aria-label={t("panelCloseAria")}><X size={16} /></button>
       </header>
+      {editing && (
+        <div className="flex items-center border-b border-line px-[22px] py-2">
+          <Segmented
+            label={t("panelTabsAria")}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "settings", label: t("panelTabSettings") },
+              { value: "env", label: t("panelTabEnv") },
+            ]}
+          />
+        </div>
+      )}
+      {editing && tab === "env" ? (
+        <EnvFileTab project={editing} onClose={onClose} />
+      ) : (
+        <>
       <div className="panel-body">
         <Field label={t("fieldFolder")} hint={err("path")}>
           <div className="flex gap-2">
@@ -321,6 +593,8 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
             <button className="btn btn-primary" disabled={busy} onClick={save}>{editing ? t("btnSaveChanges") : t("addProject")}</button>
           </div>
         </footer>
+      )}
+        </>
       )}
     </>
   );
