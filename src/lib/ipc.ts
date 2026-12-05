@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
-  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDetection, StackDraft, ThumbInfo,
+  AppInfo, EnvFileData, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDetection, StackDraft, ThumbInfo, TunnelInfo,
 } from "./types";
 
 export const api = {
@@ -45,6 +45,12 @@ export const api = {
   openInTerminal: (path: string) => invoke<void>("open_in_terminal", { path }),
   listThumbnails: () => invoke<ThumbInfo[]>("list_thumbnails"),
   refreshThumbnail: (id: string) => invoke<ThumbInfo>("refresh_thumbnail", { id }),
+  readProjectEnv: (id: string) => invoke<EnvFileData>("read_project_env", { id }),
+  writeProjectEnv: (id: string, content: string) => invoke<EnvFileData>("write_project_env", { id, content }),
+  checkCloudflared: () => invoke<boolean>("check_cloudflared"),
+  getTunnel: (projectId: string) => invoke<TunnelInfo | null>("get_tunnel", { projectId }),
+  startTunnel: (projectId: string) => invoke<TunnelInfo>("start_tunnel", { projectId }),
+  stopTunnel: (projectId: string) => invoke<void>("stop_tunnel", { projectId }),
 };
 
 export async function pickFolder(): Promise<string | null> {

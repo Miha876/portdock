@@ -1,3 +1,4 @@
+use crate::commands::tunnel::TunnelManager;
 use crate::config::ConfigStore;
 use crate::radar::Radar;
 use crate::runtime::Runtime;
@@ -9,4 +10,5 @@ pub struct AppState {
     pub radar: Arc<Radar>,
     pub runtime: Arc<Runtime>,
     pub thumbs: Arc<Thumbs>,
+    pub tunnels: Arc<TunnelManager>,
 }

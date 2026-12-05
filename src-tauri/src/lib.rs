@@ -34,9 +34,11 @@ pub fn run() {
                 let _ = h.emit(name, payload);
             });
             let thumbs = thumbs::Thumbs::new(cache_dir.join("thumbs"), store.clone(), base.clone())?;
+            let tunnels = commands::tunnel::TunnelManager::new(base.clone());
 
-            // Wrap the plain emitter: new "ready" projects get a thumbnail, status changes refresh the tray.
-            let (h, th, st) = (app.handle().clone(), thumbs.clone(), store.clone());
+            // Wrap the plain emitter: new "ready" projects get a thumbnail, status changes refresh the tray
+            // and stop any active Cloudflare tunnel when a project stops or crashes.
+            let (h, th, st, tn) = (app.handle().clone(), thumbs.clone(), store.clone(), tunnels.clone());
             let emitter: events::Emitter = Arc::new(move |name, payload| {
                 let _ = h.emit(name, payload.clone());
                 match name {
@@ -45,7 +47,18 @@ pub fn run() {
                             th.capture_later(id.to_string(), port as u16, Duration::from_millis(1500));
                         }
                     }
-                    "runtime://status" => tray::refresh(&h),
+                    "runtime://status" => {
+                        if matches!(payload["status"].as_str(), Some("stopped" | "error")) {
+                            if let Some(id) = payload["id"].as_str() {
+                                let tn = tn.clone();
+                                let id = id.to_string();
+                                tauri::async_runtime::spawn(async move {
+                                    let _ = tn.stop(&id).await;
+                                });
+                            }
+                        }
+                        tray::refresh(&h);
+                    }
                     _ => {}
                 }
             });
@@ -62,7 +75,7 @@ pub fn run() {
                 radar.set_mode(radar::RadarMode::Paused);
             }
             radar.spawn_loop(store.clone(), emitter);
-            app.manage(AppState { store: store.clone(), radar, runtime: runtime.clone(), thumbs });
+            app.manage(AppState { store: store.clone(), radar, runtime: runtime.clone(), thumbs, tunnels });
 
             tray::build(app.handle())?;
 
@@ -130,13 +143,21 @@ pub fn run() {
             commands::runtime::open_in_terminal,
             commands::thumbs::list_thumbnails,
             commands::thumbs::refresh_thumbnail,
+            commands::env::read_project_env,
+            commands::env::write_project_env,
+            commands::tunnel::check_cloudflared,
+            commands::tunnel::get_tunnel,
+            commands::tunnel::start_tunnel,
+            commands::tunnel::stop_tunnel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PortDock")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                // Kill every child process tree before leaving.
-                app.state::<AppState>().runtime.stop_all_blocking();
+                // Kill every active tunnel and child process tree before leaving.
+                let st = app.state::<AppState>();
+                st.tunnels.stop_all_blocking();
+                st.runtime.stop_all_blocking();
             }
         });
 }
