@@ -54,6 +54,23 @@ pub fn open_path_or_url(target: &str) -> Result<()> {
     imp::open_path_or_url(target)
 }
 
+/// Open a folder in VS Code.
+pub fn open_in_editor(path: &str) -> Result<()> {
+    imp::open_in_editor(path)
+}
+
+/// Open a terminal window rooted at the given folder.
+pub fn open_in_terminal(path: &str) -> Result<()> {
+    imp::open_in_terminal(path)
+}
+
+/// Human-readable OS name and version for diagnostics and bug reports.
+pub fn os_version() -> String {
+    sysinfo::System::long_os_version()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("{} {}", std::env::consts::OS, std::env::consts::ARCH))
+}
+
 /// Build the shell invocation for a command line.
 pub fn shell_command(command_line: &str) -> tokio::process::Command {
     imp::shell_command(command_line)

@@ -113,7 +113,7 @@ export function installMock() {
         case "list_projects": return projects;
         case "get_settings": return settings;
         case "set_settings": settings = a.settings; return settings;
-        case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05" };
+        case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05", os: "Windows 11 (26100)" };
         case "list_runtime": return Object.values(runtime);
         case "get_radar": case "scan_ports_now": return radar;
         case "list_thumbnails": return Object.values(thumbs);
@@ -160,7 +160,7 @@ export function installMock() {
         case "refresh_thumbnail": return new Promise((res) => setTimeout(() => res({ ...(thumbs[a.id] ?? thumbs.a), id: a.id, ts: Date.now() }), 1200));
         case "import_radar_entry": { const e = radar.find((r) => r.port === a.port)!; const p = P(crypto.randomUUID(), e.title ?? "imported", "C:\\dev\\imported", "node", "npm start", e.port); projects.push(p); return p; }
         case "kill_port_process": radar = radar.filter((r) => r.pid !== a.pid); emit("radar://update", radar); return null;
-        case "open_in_browser": case "open_folder": return null;
+        case "open_in_browser": case "open_folder": case "open_in_editor": case "open_in_terminal": return null;
         default: return null;
       }
     },

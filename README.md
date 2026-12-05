@@ -2,7 +2,7 @@
 
 **A lightweight local port manager and visual launcher for web projects.**
 
-[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-f2a93b.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8D8.svg)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584.svg)](https://www.rust-lang.org/)
 [![Installer Size](https://img.shields.io/badge/Windows%20installer-2.4%20MB-4cc38a.svg)](#installation)
@@ -31,6 +31,7 @@ Running a handful of local web projects usually means juggling terminal tabs, gu
 - **Smart Port Radar** — Natively scans listening TCP ports (IPv4 & IPv6), probes HTTP status and `Content-Type` to separate real websites from desktop background services, and lets you filter by **Websites / All HTTP / All ports**, kill a process tree, or import into your Library.
 - **External Process Detection & Takeover** — If a project's port is already running outside PortDock, the card shows **External** with PID & RAM, letting you open it, stop it, or **Take over** (stop external + restart inside PortDock).
 - **Live Logs, Stats & System Tray** — Real-time `stdout`/`stderr` slide-up console, live uptime / CPU / RAM across the process tree, tray menu with quick Start/Stop/Restart/Open, close-to-tray, Dark/Light themes, and **English / Russian** localization.
+- **Built-in Updates** — Uses `tauri-plugin-updater` to check for new releases and asks for explicit user confirmation before installing an update; nothing is installed silently.
 
 ## Screenshots
 
@@ -42,7 +43,12 @@ Running a handful of local web projects usually means juggling terminal tabs, gu
 
 ### Download from Releases (Windows 10/11)
 
-Download `PortDock_0.1.0_x64-setup.exe` (~2.4 MB) from the [Releases](../../releases) page and run the installer.
+Download the latest Windows release from [GitHub Releases](https://github.com/Miha876/portdock/releases/latest). Choose the **NSIS installer** for a standard installation, or download the portable `.zip`, extract it, and run `portdock.exe` without installing.
+
+### Windows SmartScreen
+
+PortDock is an indie app without a paid EV code-signing certificate, so Windows SmartScreen may show a warning. All releases are built transparently in public GitHub Actions, where you can inspect the workflow and build logs, or you can build PortDock from source yourself.
+Release binaries include GitHub Build Provenance Attestation and can be verified with `gh attestation verify`.
 
 ### Build from Source
 
@@ -53,7 +59,7 @@ Download `PortDock_0.1.0_x64-setup.exe` (~2.4 MB) from the [Releases](../../rele
 - Microsoft Edge WebView2 (preinstalled on Windows 10/11)
 
 ```bash
-git clone https://github.com/portdock/portdock.git
+git clone https://github.com/Miha876/portdock.git
 cd portdock
 npm install
 npm run tauri dev      # Run in development mode
@@ -103,6 +109,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 Copyright © 2026 [Miha876](https://github.com/Miha876).
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) — free to use, study, and modify for noncommercial purposes with attribution. Commercial use or resale is not permitted without explicit permission from the author.
+Licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`). You may freely use PortDock for any purpose, including at work. Distributed modified versions and derivative works must remain open source under GPLv3.
 
 Built with **Google Antigravity**.

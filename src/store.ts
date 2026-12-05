@@ -15,7 +15,7 @@ const DEFAULT_SETTINGS: Settings = {
   browserPath: null, theme: "system", language: "system", startMinimized: false,
   autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.2.0", gitHash: "dev", buildDate: "" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.3.0", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;

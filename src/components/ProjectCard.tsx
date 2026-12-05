@@ -1,4 +1,6 @@
-import { ArrowRightLeft, ExternalLink, FolderOpen, ImageOff, Pencil, Play, RotateCw, Square, Terminal } from "lucide-react";
+import {
+  ArrowRightLeft, Code2, ExternalLink, FolderOpen, ImageOff, Pencil, Play, RotateCw, Square, SquareTerminal, Terminal,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { formatBytes, formatUptime, shortPath } from "../lib/format";
@@ -185,6 +187,23 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
           onClick={() => api.openFolder(p.path).catch((e) => toast(errorMessage(e), "error"))}
         >
           <FolderOpen size={15} />
+        </button>
+        <button
+          className="icon-btn" title={t("tipOpenEditor")} aria-label={t("tipOpenEditor")}
+          onClick={() =>
+            api.openInEditor(p.path).catch((e) => {
+              const msg = errorMessage(e);
+              toast(msg.includes("not found in PATH") ? t("errVsCodeNotFound") : msg, "error");
+            })
+          }
+        >
+          <Code2 size={15} />
+        </button>
+        <button
+          className="icon-btn" title={t("tipOpenTerminal")} aria-label={t("tipOpenTerminal")}
+          onClick={() => api.openInTerminal(p.path).catch((e) => toast(errorMessage(e), "error"))}
+        >
+          <SquareTerminal size={15} />
         </button>
         <button className="icon-btn" title={t("tipEditProject")} aria-label={t("tipEditProject")} onClick={() => openPanel({ mode: "edit", projectId: p.id })}>
           <Pencil size={15} />
