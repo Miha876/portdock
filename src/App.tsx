@@ -1,5 +1,6 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { CommandPalette } from "./components/CommandPalette";
 import { ConsoleDrawer } from "./components/ConsoleDrawer";
 import { LibraryView } from "./components/LibraryView";
 import { ProjectPanel } from "./components/ProjectPanel";
@@ -8,6 +9,7 @@ import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
 import { useT } from "./lib/i18n";
+import { errorMessage } from "./lib/ipc";
 import { useStore } from "./store";
 
 function useTheme(theme: "system" | "dark" | "light") {
@@ -30,6 +32,7 @@ export default function App() {
   const theme = useStore((s) => s.settings.theme);
   useTheme(theme);
   const [dragging, setDragging] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     const internals = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: unknown } }).__TAURI_INTERNALS__;
@@ -57,8 +60,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onError = (e: ErrorEvent) => {
+      const msg = e.message || (e.error ? errorMessage(e.error) : "Unhandled error");
+      useStore.getState().recordError(msg);
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      useStore.getState().recordError(errorMessage(e.reason));
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = useStore.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (paletteOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setPaletteOpen(false);
+        }
+        return;
+      }
       const typing = e.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
       if (e.ctrlKey && e.key.toLowerCase() === "n") { e.preventDefault(); s.openPanel({ mode: "add" }); }
       else if (e.ctrlKey && ["1", "2", "3"].includes(e.key)) { e.preventDefault(); s.setView((["library", "radar", "settings"] as const)[Number(e.key) - 1]); }
@@ -66,14 +98,14 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paletteOpen]);
 
   if (!ready) return <div className="grid h-full place-items-center text-muted">{t("loading")}</div>;
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="shell">
-        <Sidebar />
+        <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
         <main className="main">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -92,6 +124,7 @@ export default function App() {
           <ConsoleDrawer />
         </main>
         <ProjectPanel />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Toasts />
         {dragging && (
           <div className="drop-overlay" role="status"><div>{t("dropOverlay")}</div></div>
