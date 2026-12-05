@@ -245,7 +245,7 @@
               <span class="tag mono">axum / node / py</span>
             </div>
             <p data-i18n="features.f1Body">
-              Point to any project folder and PortDock auto-detects Static HTML (served in-process by embedded Rust axum), Node.js (Vite, Next.js, Astro, Nuxt with npm, pnpm, or yarn), Python (FastAPI, Flask, Django), or custom commands, picking a free port automatically.
+              Drop any folder onto the window or press Ctrl+N — PortDock auto-detects Static HTML (embedded Rust axum), Node.js (Vite, Next.js, Astro, Nuxt), Python (FastAPI, Flask, Django), or custom commands. Search by name or port, filter by stack, and pin key projects to the top.
             </p>
           </article>
 
@@ -257,12 +257,12 @@
                   <path d="M8 20h8"></path>
                   <path d="M12 18v2"></path>
                 </svg>
-                <h3 data-i18n="features.f2Title">Live 16:10 Previews</h3>
+                <h3 data-i18n="features.f2Title">16:10 Previews &amp; Quick Actions</h3>
               </div>
-              <span class="tag mono">16:10 capture</span>
+              <span class="tag mono">16:10 + QR</span>
             </div>
             <p data-i18n="features.f2Body">
-              Once a server answers over HTTP, PortDock captures a crisp 16:10 thumbnail in the background via headless Edge or Chrome and caches it locally. Spot the right project visually, refresh thumbnails on demand, or launch straight into your browser.
+              Captures crisp 16:10 thumbnails via headless Edge or Chrome and pairs each card with a clean footer: Console, VS Code, and a ••• menu with Open on phone (local SVG QR code + LAN URL), Terminal, folder shortcut, and safe deletion to the Windows Recycle Bin.
             </p>
           </article>
 
@@ -275,12 +275,12 @@
                   <path d="M12 3v3"></path>
                   <path d="M12 12l5-5"></path>
                 </svg>
-                <h3 data-i18n="features.f3Title">Smart Port Radar &amp; Takeover</h3>
+                <h3 data-i18n="features.f3Title">Adaptive Port Radar &amp; Takeover</h3>
               </div>
-              <span class="tag mono">TCP v4 / v6</span>
+              <span class="tag mono">0% CPU in tray</span>
             </div>
             <p data-i18n="features.f3Body">
-              Scans listening TCP ports natively and probes HTTP responses to separate real websites from background services. If a project is already running outside PortDock, inspect its PID and RAM, stop the process tree, or take it over in one click.
+              Natively scans listening TCP ports (IPv4/IPv6) and probes HTTP responses to separate real websites from background services. Inspect external PID/RAM or take over in one click — and when minimized to tray, the radar pauses completely for 0% background CPU.
             </p>
           </article>
 
@@ -290,12 +290,12 @@
                 <svg class="feature-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"></path>
                 </svg>
-                <h3 data-i18n="features.f4Title">Native Footprint, Tray &amp; Auto-updates</h3>
+                <h3 data-i18n="features.f4Title">Native Footprint, Autostart &amp; Updates</h3>
               </div>
               <span class="tag mono">~2.5 MB</span>
             </div>
             <p data-i18n="features.f4Body">
-              Compiled with Rust and Tauri v2 using Windows WebView2 instead of bundling Chromium. Includes live slide-up stdout/stderr logs, Windows Job Object process cleanup, system tray quick controls, Dark/Light themes, and signed auto-updates.
+              Built with Rust and Tauri v2 (~2.5 MB installer, WebView2). Supports silent launch with Windows to tray (--minimized), live stdout/stderr console, Windows Job Object cleanup, Dark/Light themes, and signed auto-updates with explicit confirmation.
             </p>
           </article>
         </div>
@@ -324,31 +324,31 @@
             <tbody>
               <tr>
                 <th scope="row" data-i18n="compare.r1Label">Footprint</th>
-                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r1Pd">~2.5 MB installer, minimal RAM</span></td>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r1Pd">~2.5 MB installer, 0% CPU in tray</span></td>
                 <td data-i18n="compare.r1Docker">GBs of RAM + Linux VM overhead</td>
                 <td data-i18n="compare.r1Term">Minimal, but tabs pile up fast</td>
               </tr>
               <tr>
                 <th scope="row" data-i18n="compare.r2Label">Project setup</th>
-                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r2Pd">Pick a folder — auto-detects stack &amp; free port</span></td>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r2Pd">Drag &amp; Drop folder — auto-detects stack, port &amp; Pin</span></td>
                 <td data-i18n="compare.r2Docker">Write Dockerfile &amp; compose.yml</td>
                 <td data-i18n="compare.r2Term">Remember scripts, flags, and ports</td>
               </tr>
               <tr>
-                <th scope="row" data-i18n="compare.r3Label">Visual preview</th>
-                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r3Pd">Automatic 16:10 live site thumbnails</span></td>
+                <th scope="row" data-i18n="compare.r3Label">Preview &amp; mobile</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r3Pd">Live 16:10 thumbnails + QR / LAN link for phone</span></td>
                 <td data-i18n="compare.r3Docker">None</td>
                 <td data-i18n="compare.r3Term">None</td>
               </tr>
               <tr>
-                <th scope="row" data-i18n="compare.r4Label">Orphaned processes</th>
-                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r4Pd">Killed cleanly via Windows Job Object</span></td>
+                <th scope="row" data-i18n="compare.r4Label">Background &amp; cleanup</th>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r4Pd">Silent autostart to tray, clean Windows Job Object exit</span></td>
                 <td data-i18n="compare.r4Docker">Container-scoped</td>
                 <td data-i18n="compare.r4Term">Stranded node / python processes</td>
               </tr>
               <tr>
                 <th scope="row" data-i18n="compare.r5Label">External servers</th>
-                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r5Pd">Radar discovers, kills, or takes over</span></td>
+                <td class="col-portdock"><span class="ok-dot" aria-hidden="true"></span><span data-i18n="compare.r5Pd">Adaptive radar discovers, kills, or takes over</span></td>
                 <td data-i18n="compare.r5Docker">Only sees containers</td>
                 <td data-i18n="compare.r5Term">Manual netstat + taskkill</td>
               </tr>
@@ -375,9 +375,9 @@
           <div class="oss-divider" aria-hidden="true"></div>
 
           <div class="oss-col">
-            <h2 class="oss-title" data-i18n="oss.ciTitle">Transparent GitHub Actions builds</h2>
+            <h2 class="oss-title" data-i18n="oss.ciTitle">Verified GitHub Actions builds</h2>
             <p class="oss-body" data-i18n="oss.ciBody">
-              Every installer (.exe) and portable archive (.zip) is compiled directly from tagged source commits in public GitHub Actions workflows, with Rust tests and TypeScript typechecks run before release publishing.
+              Every installer (.exe) and portable archive (.zip) is compiled directly from tagged source commits in public GitHub Actions with Rust tests, TypeScript checks, and GitHub Build Provenance Attestation (verifiable via gh attestation verify).
             </p>
             <div class="oss-links">
               <a class="text-link" href="https://github.com/Miha876/portdock/actions" target="_blank" rel="noopener noreferrer" data-i18n="oss.actionsLink">Inspect CI workflows</a>
@@ -401,6 +401,7 @@
         <a href="https://github.com/Miha876/portdock/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">Releases</a>
         <a href="https://github.com/Miha876/portdock/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">Issues</a>
         <a href="https://github.com/Miha876/portdock" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://t.me/PortDock" target="_blank" rel="noopener noreferrer">Telegram</a>
       </div>
     </div>
   </footer>
