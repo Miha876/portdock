@@ -1,10 +1,11 @@
-import { Check, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { Check, Layers, Pencil, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectKind } from "../lib/types";
+import type { ProjectKind, Stack } from "../lib/types";
 import { useT } from "../lib/i18n";
 import { isActive, useStore } from "../store";
 import { ProjectCard } from "./ProjectCard";
+import { StackModal } from "./StackModal";
 
 function EmptyLibrary() {
   const { t } = useT();
@@ -111,9 +112,129 @@ function FilterMenu({ value, onChange }: { value: ProjectKind | null; onChange: 
   );
 }
 
+function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void }) {
+  const { t } = useT();
+  const projects = useStore((s) => s.projects);
+  const runtime = useStore((s) => s.runtime);
+  const startStack = useStore((s) => s.startStack);
+  const stopStack = useStore((s) => s.stopStack);
+  const deleteStack = useStore((s) => s.deleteStack);
+  const toast = useStore((s) => s.toast);
+
+  const [armedDelete, setArmedDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<number>(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const memberProjects = useMemo(
+    () => stack.projectIds.map((id) => projects.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => Boolean(p)),
+    [stack.projectIds, projects],
+  );
+  const total = memberProjects.length;
+  const activeCount = memberProjects.filter((p) => isActive(runtime[p.id]?.status)).length;
+  const anyActive = activeCount > 0;
+  const allActive = total > 0 && activeCount === total;
+  const memberNames = memberProjects.map((p) => p.name).join(", ");
+
+  const handleToggle = async () => {
+    if (busy || total === 0) return;
+    setBusy(true);
+    try {
+      if (anyActive) {
+        await stopStack(stack.id);
+        toast(t("stackToastStopped", { name: stack.name }));
+      } else {
+        await startStack(stack.id);
+        toast(t("stackToastStarted", { name: stack.name }));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteClick = () => {
+    if (armedDelete) {
+      clearTimeout(timer.current);
+      setArmedDelete(false);
+      void deleteStack(stack.id).then(() => toast(t("stackToastDeleted", { name: stack.name })));
+      return;
+    }
+    setArmedDelete(true);
+    timer.current = window.setTimeout(() => setArmedDelete(false), 3000);
+  };
+
+  return (
+    <div
+      className="stack-pill"
+      data-state={allActive ? "running" : anyActive ? "partial" : "stopped"}
+      title={memberNames || t("stackEmptyProjectsHint")}
+    >
+      <span
+        className={`dot ${allActive ? "dot-running" : anyActive ? "dot-starting" : ""}`}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-[13px] font-semibold leading-tight">{stack.name}</span>
+          <span className={`chip tnum ${allActive ? "chip-ok" : anyActive ? "chip-accent" : ""}`}>
+            {activeCount}/{total}
+          </span>
+        </div>
+        <div className="truncate text-[11px] text-faint">
+          {memberNames || t("stackEmptyProjectsHint")}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          className={`btn btn-sm ${anyActive ? "" : "btn-primary"}`}
+          disabled={busy || total === 0}
+          onClick={() => void handleToggle()}
+        >
+          {anyActive ? (
+            <>
+              <Square size={10} fill="currentColor" /> {t("stackStopAll")}
+            </>
+          ) : (
+            <>
+              <Play size={10} fill="currentColor" /> {t("stackStartAll")}
+            </>
+          )}
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 26, height: 26 }}
+          title={t("stackEditAria")}
+          aria-label={t("stackEditAria")}
+          onClick={() => onEdit(stack)}
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn ${armedDelete ? "stack-del-armed" : ""}`}
+          style={{ width: 26, height: 26 }}
+          title={armedDelete ? t("stackDeleteConfirmAria") : t("stackDeleteAria")}
+          aria-label={armedDelete ? t("stackDeleteConfirmAria") : t("stackDeleteAria")}
+          onClick={handleDeleteClick}
+          onBlur={() => {
+            clearTimeout(timer.current);
+            setArmedDelete(false);
+          }}
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function LibraryView() {
   const { t, kindLabel } = useT();
   const projects = useStore((s) => s.projects);
+  const stacks = useStore((s) => s.stacks);
   const runtime = useStore((s) => s.runtime);
   const radar = useStore((s) => s.radar);
   const openPanel = useStore((s) => s.openPanel);
@@ -121,6 +242,7 @@ export function LibraryView() {
   const consoleHeight = useStore((s) => s.consoleHeight);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<ProjectKind | null>(null);
+  const [stackModal, setStackModal] = useState<{ stack?: Stack | null } | null>(null);
 
   const runningCount = projects.filter(
     (p) =>
@@ -172,6 +294,13 @@ export function LibraryView() {
             />
           </label>
           <FilterMenu value={kind} onChange={setKind} />
+          <button
+            type="button"
+            className="btn btn-lg"
+            onClick={() => setStackModal({ stack: null })}
+          >
+            <Plus size={14} strokeWidth={2.2} /> {t("btnNewStack")}
+          </button>
           </>
         )}
         <button className="btn btn-primary btn-lg" onClick={() => openPanel({ mode: "add" })}>
@@ -181,16 +310,42 @@ export function LibraryView() {
       <div className="page-scroll" style={{ paddingBottom: consoleOpen ? consoleHeight + 24 : 28 }}>
         {projects.length === 0 ? (
           <EmptyLibrary />
-        ) : list.length === 0 ? (
-          <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q: q.trim() || (kind ? kindLabel(kind) : "") })}</p>
         ) : (
-          <div className="card-grid">
-            <AnimatePresence mode="popLayout">
-              {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
-            </AnimatePresence>
-          </div>
+          <>
+            {stacks.length > 0 && (
+              <section className="stacks-section" aria-label={t("stacksSectionTitle")}>
+                <div className="stacks-head">
+                  <Layers size={13} aria-hidden="true" />
+                  <span>{t("stacksSectionTitle")}</span>
+                </div>
+                <div className="stacks-strip">
+                  {stacks.map((stack) => (
+                    <StackCard
+                      key={stack.id}
+                      stack={stack}
+                      onEdit={(s) => setStackModal({ stack: s })}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            {list.length === 0 ? (
+              <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q: q.trim() || (kind ? kindLabel(kind) : "") })}</p>
+            ) : (
+              <div className="card-grid">
+                <AnimatePresence mode="popLayout">
+                  {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
+                </AnimatePresence>
+              </div>
+            )}
+          </>
         )}
       </div>
+      <AnimatePresence>
+        {stackModal && (
+          <StackModal stack={stackModal.stack} onClose={() => setStackModal(null)} />
+        )}
+      </AnimatePresence>
     </>
   );
 }

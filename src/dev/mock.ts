@@ -1,7 +1,7 @@
 // Dev-only: fake backend so the UI runs in a plain browser.
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { LogLine, Project, RadarEntry, RuntimeInfo, ThumbInfo } from "../lib/types";
+import type { LogLine, Project, RadarEntry, RuntimeInfo, Stack, ThumbInfo } from "../lib/types";
 
 const now = Date.now();
 const P = (id: string, name: string, path: string, kind: Project["kind"], command: string | null, port: number): Project => ({
@@ -12,6 +12,10 @@ const projects: Project[] = [
   P("a", "northwind-dashboard", "C:\\dev\\work\\northwind-dashboard", "node", "npm run dev -- --port {PORT} --strictPort", 5173),
   P("b", "marketing-site", "C:\\dev\\sites\\marketing-site", "static", null, 8080),
   P("c", "orders-api", "C:\\dev\\work\\orders-api", "python", "python -m uvicorn main:app --port {PORT}", 8000),
+];
+
+const stacks: Stack[] = [
+  { id: "stack-1", name: "Fullstack", projectIds: ["a", "c"] },
 ];
 
 function fakeSite(bg: string, accent: string, title: string, subtitle: string, dark = false): ThumbInfo["path"] {
@@ -111,6 +115,48 @@ export function installMock() {
       const a = (args ?? {}) as Record<string, any>;
       switch (cmd) {
         case "list_projects": return projects;
+        case "list_stacks": return stacks;
+        case "add_stack": {
+          const s: Stack = { id: crypto.randomUUID(), name: String(a.draft?.name ?? "").trim(), projectIds: [...(a.draft?.projectIds ?? [])] };
+          stacks.push(s);
+          return s;
+        }
+        case "update_stack": {
+          const i = stacks.findIndex((x) => x.id === a.stack.id);
+          if (i >= 0) stacks[i] = a.stack;
+          return a.stack;
+        }
+        case "delete_stack": {
+          const i = stacks.findIndex((x) => x.id === a.id);
+          if (i >= 0) stacks.splice(i, 1);
+          return null;
+        }
+        case "start_stack": {
+          const s = stacks.find((x) => x.id === a.id);
+          if (s) {
+            for (const pid of s.projectIds) {
+              const p = projects.find((x) => x.id === pid);
+              if (p && runtime[p.id]?.status !== "running") {
+                runtime[p.id] = { id: p.id, status: "running", pid: 5000 + Math.floor(Math.random() * 999), port: p.port, uptimeSecs: 0, cpu: 0.5, memBytes: 80e6 };
+                emit("runtime://status", runtime[p.id]);
+              }
+            }
+          }
+          return null;
+        }
+        case "stop_stack": {
+          const s = stacks.find((x) => x.id === a.id);
+          if (s) {
+            for (const pid of s.projectIds) {
+              const cur = runtime[pid];
+              if (cur) {
+                runtime[pid] = { ...cur, status: "stopped", pid: null, cpu: 0, memBytes: 0, uptimeSecs: 0 };
+                emit("runtime://status", runtime[pid]);
+              }
+            }
+          }
+          return null;
+        }
         case "get_settings": return settings;
         case "set_settings": settings = a.settings; return settings;
         case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05", os: "Windows 11 (26100)" };
@@ -138,6 +184,7 @@ export function installMock() {
         case "delete_project_from_disk": {
           const i = projects.findIndex((p) => p.id === a.id);
           if (i >= 0) projects.splice(i, 1);
+          for (const s of stacks) s.projectIds = s.projectIds.filter((pid) => pid !== a.id);
           delete runtime[a.id];
           return null;
         }

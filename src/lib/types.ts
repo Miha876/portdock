@@ -19,6 +19,14 @@ export interface Project {
 
 export type ProjectDraft = Omit<Project, "id" | "createdAt" | "pinned"> & { pinned?: boolean };
 
+export interface Stack {
+  id: string;
+  name: string;
+  projectIds: string[];
+}
+
+export type StackDraft = Omit<Stack, "id">;
+
 export interface Settings {
   radarIntervalSecs: number;
   minimizeToTray: boolean;

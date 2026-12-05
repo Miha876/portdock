@@ -551,6 +551,72 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 }
 .cmdk-foot > span { display: inline-flex; align-items: center; gap: 4px; }
 
+/* ---------- Stacks ---------- */
+.stacks-section {
+  margin-bottom: 16px;
+}
+.stacks-head {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 8px;
+  font-size: 11.5px; font-weight: 640; letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--faint);
+}
+.stacks-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.stack-pill {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px 9px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms, background 160ms, box-shadow 160ms;
+}
+.stack-pill:hover { border-color: var(--line-strong); }
+.stack-pill[data-state="running"] { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.stack-pill[data-state="partial"] { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
+.icon-btn.stack-del-armed,
+.icon-btn.stack-del-armed:hover:not(:disabled) {
+  background: var(--err);
+  color: #fff;
+}
+
+.stack-modal {
+  width: min(440px, calc(100vw - 32px));
+}
+.stack-pick-list {
+  display: grid; gap: 4px;
+  max-height: 240px; overflow-y: auto;
+  padding: 4px; border-radius: 9px;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.stack-pick-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 9px; border-radius: 7px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--text); text-align: left;
+  transition: background 110ms, border-color 110ms;
+}
+.stack-pick-row:hover { background: var(--hover); }
+.stack-pick-row.is-checked {
+  background: var(--raised);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.stack-checkbox {
+  display: inline-grid; place-items: center; flex: none;
+  width: 16px; height: 16px; border-radius: 4px;
+  border: 1.5px solid var(--line-strong); background: var(--bg);
+  color: var(--accent-ink);
+  transition: background 120ms, border-color 120ms;
+}
+.stack-pick-row.is-checked .stack-checkbox {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }

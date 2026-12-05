@@ -3,7 +3,7 @@ import { maskUserPaths, openBugReport } from "./lib/bugReport";
 import { fmt, resolveLang } from "./lib/i18n";
 import { api, errorMessage, on } from "./lib/ipc";
 import type {
-  AppInfo, LogLine, Project, RadarEntry, RadarMode, RuntimeInfo, Settings, Status, ThumbInfo, UpdateState,
+  AppInfo, LogLine, Project, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDraft, Status, ThumbInfo, UpdateState,
 } from "./lib/types";
 import { INITIAL_UPDATE_STATE, runUpdateCheck, runUpdateInstall } from "./lib/updater";
 
@@ -26,12 +26,13 @@ const DEFAULT_SETTINGS: Settings = {
   browserPath: null, theme: "system", language: "system", startMinimized: false,
   launchAtStartup: false, autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.5.0", gitHash: "dev", buildDate: "", os: "Windows" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.6.0", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;
   appInfo: AppInfo;
   projects: Project[];
+  stacks: Stack[];
   runtime: Record<string, RuntimeInfo>;
   radar: RadarEntry[];
   thumbs: Record<string, ThumbInfo>;
@@ -65,6 +66,11 @@ interface Store {
   takeoverProject: (id: string) => Promise<void>;
   stopExternalProcess: (port: number, pid: number) => Promise<void>;
   toggleProjectPin: (id: string) => Promise<void>;
+  addStack: (draft: StackDraft) => Promise<Stack>;
+  updateStack: (stack: Stack) => Promise<Stack>;
+  deleteStack: (id: string) => Promise<void>;
+  startStack: (id: string) => Promise<void>;
+  stopStack: (id: string) => Promise<void>;
   refreshThumb: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   reloadProjects: () => Promise<void>;
@@ -150,22 +156,22 @@ export const useStore = create<Store>((set, get) => {
   return {
     ready: false,
     appInfo: DEFAULT_APP_INFO,
-    projects: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
+    projects: [], stacks: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
     settings: DEFAULT_SETTINGS,
     view: "library", previousView: null, recentErrors: [], settingsAnchor: null, consoleId: null, consoleHeight: 300, panel: null, toasts: [],
     update: INITIAL_UPDATE_STATE,
 
     async init() {
       if (get().ready) return;
-      const [projects, settings, runtime, radar, thumbs, appInfo] = await Promise.all([
-        api.listProjects(), api.getSettings(), api.listRuntime(), api.getRadar(), api.listThumbnails(),
+      const [projects, stacks, settings, runtime, radar, thumbs, appInfo] = await Promise.all([
+        api.listProjects(), api.listStacks(), api.getSettings(), api.listRuntime(), api.getRadar(), api.listThumbnails(),
         api.getAppInfo().catch(() => DEFAULT_APP_INFO),
       ]);
       const logs: Record<string, LogLine[]> = {};
       await Promise.all(projects.map(async (p) => { logs[p.id] = await api.getLogs(p.id); }));
       const mergedSettings = { ...DEFAULT_SETTINGS, ...settings };
       set({
-        projects, settings: mergedSettings, radar, logs, appInfo, ready: true,
+        projects, stacks, settings: mergedSettings, radar, logs, appInfo, ready: true,
         runtime: Object.fromEntries(runtime.map((r) => [r.id, r])),
         thumbs: Object.fromEntries(thumbs.map((t) => [t.id, t])),
       });
@@ -342,6 +348,42 @@ export const useStore = create<Store>((set, get) => {
         }));
       });
     },
+    async addStack(draft) {
+      const created = await api.addStack(draft);
+      set((s) => ({ stacks: [...s.stacks, created] }));
+      return created;
+    },
+    async updateStack(stack) {
+      const updated = await api.updateStack(stack);
+      set((s) => ({ stacks: s.stacks.map((x) => (x.id === updated.id ? updated : x)) }));
+      return updated;
+    },
+    async deleteStack(id) {
+      await guard(async () => {
+        await api.deleteStack(id);
+        set((s) => ({ stacks: s.stacks.filter((x) => x.id !== id) }));
+      });
+    },
+    async startStack(id) {
+      const stack = get().stacks.find((x) => x.id === id);
+      const rt = get().runtime;
+      const toStart = stack ? stack.projectIds.filter((pid) => !isActive(rt[pid]?.status)) : [];
+      for (const pid of toStart) setStatus(pid, "starting");
+      try {
+        await api.startStack(id);
+      } catch (e) {
+        const latest = await api.listRuntime().catch(() => null);
+        if (latest) {
+          set({ runtime: Object.fromEntries(latest.map((r) => [r.id, r])) });
+        } else {
+          for (const pid of toStart) setStatus(pid, "stopped");
+        }
+        get().toast(errorMessage(e), "error");
+      }
+    },
+    async stopStack(id) {
+      await guard(() => api.stopStack(id));
+    },
     async refreshThumb(id) {
       set((s) => ({ thumbBusy: { ...s.thumbBusy, [id]: true } }));
       try {
@@ -358,8 +400,8 @@ export const useStore = create<Store>((set, get) => {
       await guard(async () => set({ settings: await api.setSettings(settings) }));
     },
     async reloadProjects() {
-      const projects = await api.listProjects();
-      set({ projects });
+      const [projects, stacks] = await Promise.all([api.listProjects(), api.listStacks()]);
+      set({ projects, stacks });
     },
     async rescan() {
       await guard(async () => set({ radar: await api.scanPortsNow() }));

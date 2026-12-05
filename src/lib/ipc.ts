@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
-  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, StackDetection, ThumbInfo,
+  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDetection, StackDraft, ThumbInfo,
 } from "./types";
 
 export const api = {
@@ -18,6 +18,12 @@ export const api = {
   suggestFreePort: (from: number) => invoke<number>("suggest_free_port", { from }),
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
+  listStacks: () => invoke<Stack[]>("list_stacks"),
+  addStack: (draft: StackDraft) => invoke<Stack>("add_stack", { draft }),
+  updateStack: (stack: Stack) => invoke<Stack>("update_stack", { stack }),
+  deleteStack: (id: string) => invoke<void>("delete_stack", { id }),
+  startStack: (id: string) => invoke<void>("start_stack", { id }),
+  stopStack: (id: string) => invoke<void>("stop_stack", { id }),
   scanPortsNow: () => invoke<RadarEntry[]>("scan_ports_now"),
   getRadar: () => invoke<RadarEntry[]>("get_radar"),
   setRadarMode: (mode: RadarMode) => invoke<void>("set_radar_mode", { mode }),

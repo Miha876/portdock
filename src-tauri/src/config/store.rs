@@ -141,6 +141,80 @@ impl ConfigStore {
         if g.projects.len() == before {
             return Err(AppError::NotFound(format!("project {id}")));
         }
+        for stack in &mut g.stacks {
+            stack.project_ids.retain(|pid| pid != id);
+        }
+        Self::write(&self.path, &g)
+    }
+
+    pub fn stacks(&self) -> Vec<Stack> {
+        self.cfg.lock().unwrap().stacks.clone()
+    }
+
+    pub fn get_stack(&self, id: &str) -> Result<Stack> {
+        self.cfg
+            .lock()
+            .unwrap()
+            .stacks
+            .iter()
+            .find(|s| s.id == id)
+            .cloned()
+            .ok_or_else(|| AppError::NotFound(format!("stack {id}")))
+    }
+
+    fn clean_stack_projects(cfg: &Config, project_ids: Vec<String>) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        project_ids
+            .into_iter()
+            .filter(|pid| cfg.projects.iter().any(|p| p.id == *pid) && seen.insert(pid.clone()))
+            .collect()
+    }
+
+    pub fn add_stack(&self, d: StackDraft) -> Result<Stack> {
+        let mut g = self.cfg.lock().unwrap();
+        let name = d.name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::msg("Stack name is required"));
+        }
+        let project_ids = Self::clean_stack_projects(&g, d.project_ids);
+        if project_ids.is_empty() {
+            return Err(AppError::msg("Select at least one project"));
+        }
+        let stack = Stack { id: uuid::Uuid::new_v4().to_string(), name, project_ids };
+        g.stacks.push(stack.clone());
+        Self::write(&self.path, &g)?;
+        Ok(stack)
+    }
+
+    pub fn update_stack(&self, s: Stack) -> Result<Stack> {
+        let mut g = self.cfg.lock().unwrap();
+        let name = s.name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::msg("Stack name is required"));
+        }
+        let project_ids = Self::clean_stack_projects(&g, s.project_ids);
+        if project_ids.is_empty() {
+            return Err(AppError::msg("Select at least one project"));
+        }
+        let slot = g
+            .stacks
+            .iter_mut()
+            .find(|x| x.id == s.id)
+            .ok_or_else(|| AppError::NotFound(format!("stack {}", s.id)))?;
+        slot.name = name;
+        slot.project_ids = project_ids;
+        let out = slot.clone();
+        Self::write(&self.path, &g)?;
+        Ok(out)
+    }
+
+    pub fn delete_stack(&self, id: &str) -> Result<()> {
+        let mut g = self.cfg.lock().unwrap();
+        let before = g.stacks.len();
+        g.stacks.retain(|s| s.id != id);
+        if g.stacks.len() == before {
+            return Err(AppError::NotFound(format!("stack {id}")));
+        }
         Self::write(&self.path, &g)
     }
 }
@@ -221,6 +295,7 @@ mod tests {
         let p = s.get("x").unwrap();
         assert_eq!(p.port_env_var, "PORT");
         assert!(!p.pinned);
+        assert!(s.stacks().is_empty());
         assert_eq!(s.settings().radar_interval_secs, 3);
         assert!(!s.settings().launch_at_startup);
         assert!(s.settings().auto_check_updates);
@@ -241,5 +316,50 @@ mod tests {
         let p2 = s.toggle_pin(&p.id).unwrap();
         assert!(!p2.pinned);
         assert!(!ConfigStore::load(file).unwrap().get(&p.id).unwrap().pinned);
+    }
+
+    #[test]
+    fn stack_crud_and_project_delete_cleanup() {
+        let dir = tmp_dir("stacks");
+        let file = dir.join("config.json");
+        let s = ConfigStore::load(file.clone()).unwrap();
+        let p1 = s.add(draft(&dir, "web", 3000)).unwrap();
+        let p2 = s.add(draft(&dir, "api", 8000)).unwrap();
+
+        // Rejects empty name or empty project list
+        assert!(s.add_stack(StackDraft { name: "  ".into(), project_ids: vec![p1.id.clone()] }).is_err());
+        assert!(s.add_stack(StackDraft { name: "empty".into(), project_ids: vec![] }).is_err());
+
+        // Deduplicates and filters unknown ids
+        let st = s
+            .add_stack(StackDraft {
+                name: " Fullstack ".into(),
+                project_ids: vec![p1.id.clone(), "unknown".into(), p1.id.clone(), p2.id.clone()],
+            })
+            .unwrap();
+        assert_eq!(st.name, "Fullstack");
+        assert_eq!(st.project_ids, vec![p1.id.clone(), p2.id.clone()]);
+
+        // Update persists across reload
+        let updated = s
+            .update_stack(Stack {
+                id: st.id.clone(),
+                name: "Dev Stack".into(),
+                project_ids: vec![p2.id.clone(), p1.id.clone()],
+            })
+            .unwrap();
+        assert_eq!(updated.name, "Dev Stack");
+        let reloaded = ConfigStore::load(file.clone()).unwrap();
+        assert_eq!(reloaded.get_stack(&st.id).unwrap().project_ids, vec![p2.id.clone(), p1.id.clone()]);
+
+        // Deleting a project automatically cleans its id from all stacks
+        reloaded.delete(&p1.id).unwrap();
+        let reloaded2 = ConfigStore::load(file).unwrap();
+        assert_eq!(reloaded2.get_stack(&st.id).unwrap().project_ids, vec![p2.id.clone()]);
+
+        // Delete stack
+        reloaded2.delete_stack(&st.id).unwrap();
+        assert!(reloaded2.stacks().is_empty());
+        assert!(reloaded2.delete_stack(&st.id).is_err());
     }
 }

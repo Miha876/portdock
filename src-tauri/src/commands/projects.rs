@@ -41,8 +41,10 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, project: Proje
 }
 
 #[tauri::command]
-pub fn toggle_project_pin(state: State<'_, AppState>, id: String) -> Result<Project> {
-    state.store.toggle_pin(&id)
+pub fn toggle_project_pin(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Project> {
+    let p = state.store.toggle_pin(&id)?;
+    crate::tray::refresh(&app);
+    Ok(p)
 }
 
 #[tauri::command]
