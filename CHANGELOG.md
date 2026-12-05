@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0]
+
+### Added
+
+- **Launch with Windows (silent to tray)** — optional Windows startup registry entry (`--minimized`) with zero window flash on boot.
+- **Adaptive Port Radar** — pauses completely when minimized to tray or viewing Settings (0% background CPU), polls at normal interval in Radar, and slows down in Library.
+- **Smarter update checks** — automatic 30s retry on startup network error, throttled re-check when restoring from tray (at most once per hour), and an actionable update toast.
+- **Library search & type filter** — search by name or port plus a filter popover (`All` / `Static HTML` / `Node` / `Python` / `Custom`).
+- **Pin projects** — pin key projects to the top of the Library with a header pin indicator.
+- **Open on phone (QR / LAN URL)** — local SVG QR code modal with LAN IPv4 detection and one-click copy.
+- **Drag & Drop folders** — drop any folder onto the PortDock window to open the Add Project panel with auto-detected stack and port.
+- **Two-tier project deletion** — separate **Remove from PortDock** and **Delete from PC** (moves folder to the Windows Recycle Bin after typing the project name, with protected system path checks).
+
+### Changed
+
+- **Cleaner project card footer** — reduced to primary button + 3 quick actions (Console, VS Code, `•••` menu with labeled secondary actions).
+- **Sidebar spacing fix** — adjusted nav item spacing so hover states no longer touch the active item border.
+
 ## [0.3.0]
 
 ### Added
@@ -42,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - System tray integration with quick project controls.
 - English and Russian localization.
 
-[Unreleased]: https://github.com/Miha876/portdock/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Miha876/portdock/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Miha876/portdock/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Miha876/portdock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Miha876/portdock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Miha876/portdock/releases/tag/v0.1.0

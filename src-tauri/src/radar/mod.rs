@@ -7,8 +7,52 @@ use crate::platform::{self, Listener};
 use crate::sys::SharedSys;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::str::FromStr;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::Notify;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum RadarMode {
+    Paused = 0,
+    Background = 1,
+    Active = 2,
+}
+
+impl RadarMode {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Paused,
+            2 => Self::Active,
+            _ => Self::Background,
+        }
+    }
+
+    /// Scan interval in seconds for this mode, or `None` when paused (0% CPU).
+    pub fn interval_secs(self, base_secs: u64) -> Option<u64> {
+        let base = base_secs.clamp(1, 60);
+        match self {
+            Self::Paused => None,
+            Self::Active => Some(base),
+            Self::Background => Some((base * 4).max(12)),
+        }
+    }
+}
+
+impl FromStr for RadarMode {
+    type Err = AppError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "paused" => Ok(Self::Paused),
+            "background" => Ok(Self::Background),
+            "active" => Ok(Self::Active),
+            other => Err(AppError::msg(format!("Unknown radar mode: {other}"))),
+        }
+    }
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -38,11 +82,40 @@ pub struct Radar {
     sys: Arc<SharedSys>,
     managed: ManagedPorts,
     latest: Mutex<Vec<RadarEntry>>,
+    mode: AtomicU8,
+    last_visible_mode: AtomicU8,
+    notify: Notify,
 }
 
 impl Radar {
     pub fn new(sys: Arc<SharedSys>, managed: ManagedPorts) -> Arc<Self> {
-        Arc::new(Self { sys, managed, latest: Mutex::new(vec![]) })
+        Arc::new(Self {
+            sys,
+            managed,
+            latest: Mutex::new(vec![]),
+            mode: AtomicU8::new(RadarMode::Background as u8),
+            last_visible_mode: AtomicU8::new(RadarMode::Background as u8),
+            notify: Notify::new(),
+        })
+    }
+
+    pub fn mode(&self) -> RadarMode {
+        RadarMode::from_u8(self.mode.load(Ordering::SeqCst))
+    }
+
+    pub fn set_mode(&self, mode: RadarMode) {
+        if mode != RadarMode::Paused {
+            self.last_visible_mode.store(mode as u8, Ordering::Relaxed);
+        }
+        let prev = RadarMode::from_u8(self.mode.swap(mode as u8, Ordering::SeqCst));
+        if prev != mode {
+            self.notify.notify_one();
+        }
+    }
+
+    pub fn resume_visible(&self) {
+        let target = RadarMode::from_u8(self.last_visible_mode.load(Ordering::Relaxed));
+        self.set_mode(target);
     }
 
     pub fn latest(&self) -> Vec<RadarEntry> {
@@ -129,18 +202,36 @@ impl Radar {
         Ok((fresh, changed))
     }
 
-    /// Background loop; emits `radar://update` only when the list changes.
+    /// Adaptive background loop; sleeps with 0% CPU when paused, scans immediately on mode wake-up,
+    /// and emits `radar://update` only when the list changes.
     pub fn spawn_loop(self: &Arc<Self>, store: Arc<ConfigStore>, emitter: Emitter) {
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
             loop {
+                let mode = me.mode();
+                if mode.interval_secs(store.settings().radar_interval_secs).is_none() {
+                    me.notify.notified().await;
+                    continue;
+                }
+
                 if let Ok((list, changed)) = me.scan_and_store().await {
                     if changed {
                         emit(&emitter, "radar://update", &list);
                     }
                 }
-                let secs = store.settings().radar_interval_secs.clamp(1, 60);
-                tokio::time::sleep(Duration::from_secs(secs)).await;
+
+                let after_mode = me.mode();
+                if after_mode != mode {
+                    continue;
+                }
+                let Some(secs) = after_mode.interval_secs(store.settings().radar_interval_secs) else {
+                    continue;
+                };
+
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(secs)) => {}
+                    _ = me.notify.notified() => {}
+                }
             }
         });
     }
@@ -187,5 +278,33 @@ mod tests {
         assert!(!r.is_web_project);
         drop(raw);
         assert!(radar.find(port, std::process::id()).is_ok());
+    }
+
+    #[test]
+    fn adaptive_radar_mode_intervals_and_transitions() {
+        assert_eq!("paused".parse::<RadarMode>().unwrap(), RadarMode::Paused);
+        assert_eq!("background".parse::<RadarMode>().unwrap(), RadarMode::Background);
+        assert_eq!("active".parse::<RadarMode>().unwrap(), RadarMode::Active);
+        assert!("bogus".parse::<RadarMode>().is_err());
+
+        assert_eq!(RadarMode::Paused.interval_secs(3), None);
+        assert_eq!(RadarMode::Active.interval_secs(3), Some(3));
+        assert_eq!(RadarMode::Active.interval_secs(0), Some(1));
+        assert_eq!(RadarMode::Background.interval_secs(1), Some(12));
+        assert_eq!(RadarMode::Background.interval_secs(3), Some(12));
+        assert_eq!(RadarMode::Background.interval_secs(5), Some(20));
+
+        let radar = Radar::new(Arc::new(SharedSys::new()), Arc::new(HashMap::new));
+        assert_eq!(radar.mode(), RadarMode::Background);
+
+        radar.set_mode(RadarMode::Active);
+        assert_eq!(radar.mode(), RadarMode::Active);
+
+        radar.set_mode(RadarMode::Paused);
+        assert_eq!(radar.mode(), RadarMode::Paused);
+
+        // Resuming after tray hide restores the last visible mode (Active).
+        radar.resume_visible();
+        assert_eq!(radar.mode(), RadarMode::Active);
     }
 }

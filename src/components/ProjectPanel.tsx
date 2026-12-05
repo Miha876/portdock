@@ -1,4 +1,4 @@
-import { FolderOpen, Plus, Search, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, FolderOpen, Plus, Search, Trash2, Unlink, Wand2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
@@ -32,6 +32,9 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
   const [script, setScript] = useState("");
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
+  const [confirmDiskDelete, setConfirmDiskDelete] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
+  const [deletingDisk, setDeletingDisk] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const portNum = Number(f.port);
@@ -69,10 +72,22 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
   };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    if (!editing && panel.initialPath) void applyDetection(panel.initialPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || deletingDisk) return;
+      if (confirmDiskDelete) {
+        setConfirmDiskDelete(false);
+      } else {
+        onClose();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, confirmDiskDelete, deletingDisk]);
 
   const save = async () => {
     setTried(true);
@@ -86,7 +101,7 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
     };
     try {
       if (editing) {
-        await api.updateProject({ ...editing, ...draft });
+        await api.updateProject({ ...editing, ...draft, pinned: editing.pinned });
         toast(t("toastSaved", { name: draft.name }));
       } else {
         await api.addProject(draft);
@@ -107,10 +122,27 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
       await api.deleteProject(editing.id);
       await reloadProjects();
       if (useStore.getState().consoleId === editing.id) useStore.getState().openConsole(null);
-      toast(t("toastDeleted", { name: editing.name }));
+      toast(t("toastRemovedFromPortDock", { name: editing.name }));
       onClose();
     } catch (e) {
       toast(errorMessage(e), "error");
+    }
+  };
+
+  const removeFromDisk = async () => {
+    if (!editing || confirmName !== editing.name || deletingDisk) return;
+    setDeletingDisk(true);
+    try {
+      await api.deleteProjectFromDisk(editing.id);
+      await reloadProjects();
+      if (useStore.getState().consoleId === editing.id) useStore.getState().openConsole(null);
+      toast(t("toastDeletedFromDisk", { name: editing.name }));
+      onClose();
+    } catch (e) {
+      await reloadProjects().catch(() => {});
+      toast(errorMessage(e), "error");
+    } finally {
+      setDeletingDisk(false);
     }
   };
 
@@ -220,14 +252,76 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
           </div>
         </div>
       </div>
-      <footer className="panel-foot">
-        {editing && (
-          <ConfirmButton label={t("btnDelete")} armedLabel={t("btnDeleteConfirm")} icon={<Trash2 size={13} />} onConfirm={remove} />
-        )}
-        <span className="flex-1" />
-        <button className="btn" onClick={onClose}>{t("btnCancel")}</button>
-        <button className="btn btn-primary" disabled={busy} onClick={save}>{editing ? t("btnSaveChanges") : t("addProject")}</button>
-      </footer>
+      {editing && confirmDiskDelete ? (
+        <footer className="panel-foot-danger">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={15} className="mt-0.5 flex-none" style={{ color: "var(--err)" }} />
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold" style={{ color: "var(--err)" }}>{t("deleteDiskTitle")}</div>
+              <p className="m-0 mt-0.5 text-[12px] text-muted">{t("deleteDiskDesc")}</p>
+            </div>
+          </div>
+          <div className="danger-path mono selectable" title={editing.path}>{editing.path}</div>
+          <div>
+            <label className="field-label" htmlFor="confirm-disk-delete-name">
+              {t("deleteDiskTypePrompt", { name: editing.name })}
+            </label>
+            <input
+              id="confirm-disk-delete-name"
+              className="input mono"
+              autoFocus
+              value={confirmName}
+              placeholder={editing.name}
+              spellCheck={false}
+              disabled={deletingDisk}
+              onChange={(e) => setConfirmName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && confirmName === editing.name && !deletingDisk) {
+                  void removeFromDisk();
+                }
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" className="btn btn-sm" disabled={deletingDisk} onClick={() => setConfirmDiskDelete(false)}>
+              {t("btnCancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger armed"
+              disabled={deletingDisk || confirmName !== editing.name}
+              onClick={removeFromDisk}
+            >
+              <Trash2 size={12} /> {deletingDisk ? t("btnMovingToTrash") : t("btnMoveToTrash")}
+            </button>
+          </div>
+        </footer>
+      ) : (
+        <footer className={editing ? "panel-foot panel-foot-stack" : "panel-foot"}>
+          {editing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ConfirmButton
+                small
+                label={t("btnRemoveFromPortDock")}
+                armedLabel={t("btnRemoveFromPortDockConfirm")}
+                icon={<Unlink size={12} />}
+                onConfirm={remove}
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => { setConfirmDiskDelete(true); setConfirmName(""); }}
+              >
+                <Trash2 size={12} /> {t("btnDeleteFromPc")}
+              </button>
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            <button className="btn" onClick={onClose}>{t("btnCancel")}</button>
+            <button className="btn btn-primary" disabled={busy} onClick={save}>{editing ? t("btnSaveChanges") : t("addProject")}</button>
+          </div>
+        </footer>
+      )}
     </>
   );
 }

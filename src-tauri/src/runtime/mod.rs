@@ -395,6 +395,7 @@ mod tests {
             env: BTreeMap::new(),
             port_env_var: "PORT".into(),
             auto_start: false,
+            pinned: false,
             created_at: 0,
         }
     }

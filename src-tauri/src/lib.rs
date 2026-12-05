@@ -50,11 +50,17 @@ pub fn run() {
                 }
             });
 
+            let start_minimized =
+                store.settings().start_minimized || std::env::args().any(|a| a == "--minimized");
+
             let sys = Arc::new(sys::SharedSys::new());
             let runtime = runtime::Runtime::new(emitter.clone(), sys.clone());
             runtime.spawn_stats_loop();
             let rt2 = runtime.clone();
             let radar = radar::Radar::new(sys, Arc::new(move || rt2.managed_ports()));
+            if start_minimized {
+                radar.set_mode(radar::RadarMode::Paused);
+            }
             radar.spawn_loop(store.clone(), emitter);
             app.manage(AppState { store: store.clone(), radar, runtime: runtime.clone(), thumbs });
 
@@ -67,12 +73,13 @@ pub fn run() {
                         if st.settings().minimize_to_tray {
                             api.prevent_close();
                             let _ = w2.hide();
+                            h.state::<AppState>().radar.set_mode(radar::RadarMode::Paused);
                             tray::refresh(&h);
                         }
                     }
                 });
-                if store.settings().start_minimized {
-                    let _ = w.hide();
+                if !start_minimized {
+                    let _ = w.show();
                 }
             }
 
@@ -90,12 +97,15 @@ pub fn run() {
             commands::projects::node_command_for_script,
             commands::projects::add_project,
             commands::projects::update_project,
+            commands::projects::toggle_project_pin,
             commands::projects::delete_project,
+            commands::projects::delete_project_from_disk,
             commands::projects::suggest_free_port,
             commands::projects::get_settings,
             commands::projects::set_settings,
             commands::radar::scan_ports_now,
             commands::radar::get_radar,
+            commands::radar::set_radar_mode,
             commands::radar::kill_port_process,
             commands::radar::import_radar_entry,
             commands::runtime::start_project,
@@ -104,6 +114,7 @@ pub fn run() {
             commands::runtime::restart_project,
             commands::runtime::takeover_project,
             commands::runtime::get_app_info,
+            commands::runtime::get_lan_ip,
             commands::runtime::list_runtime,
             commands::runtime::get_logs,
             commands::runtime::clear_logs,

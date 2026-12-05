@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
-  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RuntimeInfo, Settings, StackDetection, ThumbInfo,
+  AppInfo, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, StackDetection, ThumbInfo,
 } from "./types";
 
 export const api = {
@@ -12,12 +12,15 @@ export const api = {
     invoke<string>("node_command_for_script", { path, script }),
   addProject: (draft: ProjectDraft) => invoke<Project>("add_project", { draft }),
   updateProject: (project: Project) => invoke<Project>("update_project", { project }),
+  toggleProjectPin: (id: string) => invoke<Project>("toggle_project_pin", { id }),
   deleteProject: (id: string) => invoke<void>("delete_project", { id }),
+  deleteProjectFromDisk: (id: string) => invoke<void>("delete_project_from_disk", { id }),
   suggestFreePort: (from: number) => invoke<number>("suggest_free_port", { from }),
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
   scanPortsNow: () => invoke<RadarEntry[]>("scan_ports_now"),
   getRadar: () => invoke<RadarEntry[]>("get_radar"),
+  setRadarMode: (mode: RadarMode) => invoke<void>("set_radar_mode", { mode }),
   killPortProcess: (port: number, pid: number) => invoke<void>("kill_port_process", { port, pid }),
   importRadarEntry: (port: number, pid: number) => invoke<Project>("import_radar_entry", { port, pid }),
   startProject: (id: string) => invoke<void>("start_project", { id }),
@@ -26,6 +29,7 @@ export const api = {
   restartProject: (id: string) => invoke<void>("restart_project", { id }),
   takeoverProject: (id: string) => invoke<void>("takeover_project", { id }),
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
+  getLanIp: () => invoke<string | null>("get_lan_ip"),
   listRuntime: () => invoke<RuntimeInfo[]>("list_runtime"),
   getLogs: (id: string) => invoke<LogLine[]>("get_logs", { id }),
   clearLogs: (id: string) => invoke<void>("clear_logs", { id }),

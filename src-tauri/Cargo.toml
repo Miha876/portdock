@@ -1,6 +1,6 @@
 [package]
 name = "portdock"
-version = "0.3.0"
+version = "0.4.0"
 description = "Lightweight local port manager and visual launcher for web projects"
 authors = ["Miha876"]
 license = "GPL-3.0-only"
@@ -29,6 +29,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 regex = "1"
+trash = "5"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

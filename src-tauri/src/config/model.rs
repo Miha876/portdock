@@ -22,6 +22,7 @@ pub struct Settings {
     pub theme: String,
     pub language: String,
     pub start_minimized: bool,
+    pub launch_at_startup: bool,
     pub auto_check_updates: bool,
 }
 
@@ -35,6 +36,7 @@ impl Default for Settings {
             theme: "system".into(),
             language: "system".into(),
             start_minimized: false,
+            launch_at_startup: false,
             auto_check_updates: true,
         }
     }
@@ -61,6 +63,8 @@ pub struct Project {
     pub port_env_var: String,
     #[serde(default)]
     pub auto_start: bool,
+    #[serde(default)]
+    pub pinned: bool,
     pub created_at: u64,
 }
 
@@ -79,6 +83,8 @@ pub struct ProjectDraft {
     pub port_env_var: String,
     #[serde(default)]
     pub auto_start: bool,
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

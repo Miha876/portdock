@@ -49,7 +49,7 @@ export function Sidebar() {
         <Logo />
         <span className="text-[15px] font-bold tracking-tight">PortDock</span>
       </div>
-      <div className="grid gap-0.5">
+      <div className="grid gap-1.5">
         {items.map(({ view: v, label, icon: Icon, keys }) => {
           const selected = view === v;
           return (

@@ -27,19 +27,21 @@ async function releasePending() {
   }
 }
 
+export type UpdateCheckOutcome = "available" | "up-to-date" | "error" | "skipped";
+
 export async function runUpdateCheck(
   silent: boolean,
   setUpdate: (patch: Partial<UpdateState>) => void,
-): Promise<void> {
+): Promise<UpdateCheckOutcome> {
   // Never show errors or hit network in dev mode or browser mock during silent startup checks.
   if (!isTauriRuntime()) {
     if (!silent) {
       setUpdate({ phase: "up-to-date", error: null });
     }
-    return;
+    return "skipped";
   }
   if (silent && import.meta.env.DEV) {
-    return;
+    return "skipped";
   }
 
   if (!silent) {
@@ -61,7 +63,9 @@ export async function runUpdateCheck(
         total: null,
         error: null,
       });
-    } else if (!silent) {
+      return "available";
+    }
+    if (!silent) {
       setUpdate({
         phase: "up-to-date",
         version: null,
@@ -72,12 +76,15 @@ export async function runUpdateCheck(
         error: null,
       });
     }
+    return "up-to-date";
   } catch (e) {
-    if (silent) return;
-    setUpdate({
-      phase: "error",
-      error: errorMessage(e),
-    });
+    if (!silent) {
+      setUpdate({
+        phase: "error",
+        error: errorMessage(e),
+      });
+    }
+    return "error";
   }
 }
 
