@@ -7,6 +7,7 @@ import type {
 import { INITIAL_UPDATE_STATE, runUpdateCheck, runUpdateInstall } from "./lib/updater";
 
 export type View = "library" | "radar" | "settings";
+export type SettingsSection = "updates";
 export interface ToastAction { label: string; onClick: () => void }
 export interface Toast { id: number; kind: "info" | "error"; text: string; action?: ToastAction }
 export interface ToastOptions { action?: ToastAction; durationMs?: number }
@@ -22,7 +23,7 @@ const DEFAULT_SETTINGS: Settings = {
   browserPath: null, theme: "system", language: "system", startMinimized: false,
   launchAtStartup: false, autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.4.0", gitHash: "dev", buildDate: "", os: "Windows" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.4.1", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;
@@ -35,6 +36,7 @@ interface Store {
   logs: Record<string, LogLine[]>;
   settings: Settings;
   view: View;
+  settingsAnchor: SettingsSection | null;
   consoleId: string | null;
   consoleHeight: number;
   panel: PanelState | null;
@@ -43,6 +45,8 @@ interface Store {
 
   init: () => Promise<void>;
   setView: (v: View) => void;
+  openSettingsAt: (section: SettingsSection) => void;
+  clearSettingsAnchor: () => void;
   openConsole: (id: string | null) => void;
   setConsoleHeight: (h: number) => void;
   openPanel: (p: PanelState | null) => void;
@@ -111,7 +115,7 @@ export const useStore = create<Store>((set, get) => {
             durationMs: 8000,
             action: {
               label: fmt(lang, "toastUpdateAction"),
-              onClick: () => get().setView("settings"),
+              onClick: () => get().openSettingsAt("updates"),
             },
           });
         }
@@ -142,7 +146,7 @@ export const useStore = create<Store>((set, get) => {
     appInfo: DEFAULT_APP_INFO,
     projects: [], runtime: {}, radar: [], thumbs: {}, thumbBusy: {}, logs: {},
     settings: DEFAULT_SETTINGS,
-    view: "library", consoleId: null, consoleHeight: 300, panel: null, toasts: [],
+    view: "library", settingsAnchor: null, consoleId: null, consoleHeight: 300, panel: null, toasts: [],
     update: INITIAL_UPDATE_STATE,
 
     async init() {
@@ -243,6 +247,11 @@ export const useStore = create<Store>((set, get) => {
       set({ view });
       syncRadarMode(view);
     },
+    openSettingsAt: (section) => {
+      set({ view: "settings", settingsAnchor: section });
+      syncRadarMode("settings");
+    },
+    clearSettingsAnchor: () => set({ settingsAnchor: null }),
     openConsole: (consoleId) => set({ consoleId }),
     setConsoleHeight: (consoleHeight) => set({ consoleHeight }),
     openPanel: (panel) => set({ panel }),

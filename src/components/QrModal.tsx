@@ -56,12 +56,12 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
         exit={{ opacity: 0, scale: 0.97, x: "-50%", y: "-50%" }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="m-0 text-[15px] font-bold tracking-tight">{t("qrTitle")}</h2>
-            <div className="truncate text-[12px] text-muted">{p.name}</div>
+            <h2 className="m-0 truncate text-[15px] font-bold tracking-tight">{t("qrTitle")}</h2>
+            <div className="truncate text-[12px] text-muted" title={p.name}>{p.name}</div>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label={t("qrCloseAria")}><X size={16} /></button>
+          <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label={t("qrCloseAria")}><X size={16} /></button>
         </div>
         {lan === undefined ? (
           <div className="grid h-[240px] place-items-center text-muted">{t("qrLoading")}</div>
@@ -78,7 +78,9 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
         <button className="btn" onClick={copy} disabled={lan === undefined}>
           <Copy size={14} /> {t("qrCopyLink")}
         </button>
-        <p className="m-0 text-center text-[11.5px] text-faint">{t("qrNetworkHint")}</p>
+        <p className="m-0 text-center text-[11.5px] text-faint">
+          {p.kind === "static" ? t("qrNetworkHintStatic") : t("qrNetworkHint")}
+        </p>
       </motion.div>
     </>,
     document.body,

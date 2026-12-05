@@ -16,6 +16,7 @@ export function Sidebar() {
   const { t } = useT();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
   const siteCount = useStore((s) => s.radar.filter((r) => r.isWebProject).length);
   const running = useStore((s) => {
     const active = Object.values(s.runtime).filter((r) => isActive(r.status)).length;
@@ -79,7 +80,7 @@ export function Sidebar() {
           <button
             type="button"
             className="update-pill mb-2"
-            onClick={() => setView("settings")}
+            onClick={() => openSettingsAt("updates")}
           >
             {update.phase === "installing" ? (
               <LoaderCircle size={14} strokeWidth={2} className="spin shrink-0" />

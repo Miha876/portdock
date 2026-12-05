@@ -159,7 +159,7 @@ impl Runtime {
                 p.id.clone(),
                 Entry { gen, status: Status::Running, pid: None, port: p.port, started: Instant::now(), stopping: false, kind: Kind::Static(handle) },
             );
-            self.log(&p.id, "system", format!("[portdock] serving {} on http://127.0.0.1:{}", p.path, p.port));
+            self.log(&p.id, "system", format!("[portdock] serving {} on http://0.0.0.0:{}", p.path, p.port));
             self.emit_status(&p.id, Status::Running, None, p.port);
             emit(&self.emitter, "runtime://ready", &serde_json::json!({ "id": p.id, "port": p.port }));
             return Ok(());
