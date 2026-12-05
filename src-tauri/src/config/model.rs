@@ -65,6 +65,8 @@ pub struct Project {
     pub auto_start: bool,
     #[serde(default)]
     pub pinned: bool,
+    #[serde(default)]
+    pub lan_access: bool,
     pub created_at: u64,
 }
 
@@ -85,6 +87,8 @@ pub struct ProjectDraft {
     pub auto_start: bool,
     #[serde(default)]
     pub pinned: bool,
+    #[serde(default)]
+    pub lan_access: bool,
 }
 
 /// A named group of projects that can be started or stopped together.

@@ -275,6 +275,7 @@ pub fn draft_from_detection(path: String, d: StackDetection, port: u16, name: Op
         port_env_var: d.port_env_var,
         auto_start: false,
         pinned: false,
+        lan_access: false,
     }
 }
 

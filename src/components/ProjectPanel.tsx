@@ -9,14 +9,14 @@ import { ConfirmButton, Field, Segmented, Switch } from "./ui";
 
 interface Form {
   name: string; path: string; kind: ProjectKind; command: string; port: string;
-  portEnvVar: string; autoStart: boolean; env: { k: string; v: string }[];
+  portEnvVar: string; autoStart: boolean; lanAccess: boolean; env: { k: string; v: string }[];
 }
-const blank: Form = { name: "", path: "", kind: "custom", command: "", port: "3000", portEnvVar: "PORT", autoStart: false, env: [] };
+const blank: Form = { name: "", path: "", kind: "custom", command: "", port: "3000", portEnvVar: "PORT", autoStart: false, lanAccess: false, env: [] };
 
 function fromProject(p: Project): Form {
   return {
     name: p.name, path: p.path, kind: p.kind, command: p.command ?? "", port: String(p.port),
-    portEnvVar: p.portEnvVar, autoStart: p.autoStart,
+    portEnvVar: p.portEnvVar, autoStart: p.autoStart, lanAccess: !!p.lanAccess,
     env: Object.entries(p.env).map(([k, v]) => ({ k, v })),
   };
 }
@@ -351,7 +351,7 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
     const draft: ProjectDraft = {
       name: f.name.trim(), path: f.path, kind: f.kind,
       command: f.kind === "static" ? null : f.command.trim(),
-      port: portNum, portEnvVar: f.portEnvVar.trim() || "PORT", autoStart: f.autoStart,
+      port: portNum, portEnvVar: f.portEnvVar.trim() || "PORT", autoStart: f.autoStart, lanAccess: f.lanAccess,
       env: Object.fromEntries(f.env.filter((r) => r.k.trim()).map((r) => [r.k.trim(), r.v])),
     };
     try {
@@ -466,9 +466,18 @@ function PanelContent({ panel, onClose }: { panel: PanelState; onClose: () => vo
           </Field>
         )}
         {f.kind === "static" ? (
-          <p className="m-0 rounded-lg border border-line bg-raised px-3 py-2.5 text-[12px] text-muted">
-            {t("staticHint")}
-          </p>
+          <div className="grid gap-3">
+            <p className="m-0 rounded-lg border border-line bg-raised px-3 py-2.5 text-[12px] text-muted">
+              {t("staticHint")}
+            </p>
+            <div className="flex items-center gap-3">
+              <Switch label={t("lanAccessTitle")} checked={f.lanAccess} onChange={(v) => set("lanAccess", v)} />
+              <div>
+                <div className="font-semibold">{t("lanAccessTitle")}</div>
+                <div className="text-[12px] text-faint">{t("lanAccessHint")}</div>
+              </div>
+            </div>
+          </div>
         ) : (
           <Field
             label={t("fieldCommand")}

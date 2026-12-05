@@ -154,12 +154,13 @@ impl Runtime {
         let gen = self.gen.fetch_add(1, Ordering::SeqCst) + 1;
 
         if p.kind == ProjectKind::Static {
-            let handle = static_server::start(p.path.clone().into(), p.port)?;
+            let handle = static_server::start(p.path.clone().into(), p.port, p.lan_access)?;
+            let host = if p.lan_access { "0.0.0.0" } else { "127.0.0.1" };
             self.entries.lock().unwrap().insert(
                 p.id.clone(),
                 Entry { gen, status: Status::Running, pid: None, port: p.port, started: Instant::now(), stopping: false, kind: Kind::Static(handle) },
             );
-            self.log(&p.id, "system", format!("[portdock] serving {} on http://0.0.0.0:{}", p.path, p.port));
+            self.log(&p.id, "system", format!("[portdock] serving {} on http://{host}:{}", p.path, p.port));
             self.emit_status(&p.id, Status::Running, None, p.port);
             emit(&self.emitter, "runtime://ready", &serde_json::json!({ "id": p.id, "port": p.port }));
             return Ok(());
@@ -396,6 +397,7 @@ mod tests {
             port_env_var: "PORT".into(),
             auto_start: false,
             pinned: false,
+            lan_access: false,
             created_at: 0,
         }
     }
@@ -426,6 +428,10 @@ mod tests {
         assert!(rt.start(&p).await.is_err(), "double start must fail");
         let r = probe::probe("127.0.0.1", port).await.expect("static server should answer");
         assert_eq!(r.title.as_deref(), Some("Static OK"));
+        assert!(
+            wait_for(|| rt.logs(&p.id).iter().any(|l| l.text.contains(&format!("http://127.0.0.1:{port}"))), 3).await,
+            "default static server should bind to 127.0.0.1"
+        );
         rt.stop(&p.id).await.unwrap();
         assert!(wait_for(|| port_is_free(port), 5).await, "port should be released after stop");
         assert!(!rt.is_active(&p.id));

@@ -14,10 +14,14 @@ export interface Project {
   portEnvVar: string;
   autoStart: boolean;
   pinned: boolean;
+  lanAccess: boolean;
   createdAt: number;
 }
 
-export type ProjectDraft = Omit<Project, "id" | "createdAt" | "pinned"> & { pinned?: boolean };
+export type ProjectDraft = Omit<Project, "id" | "createdAt" | "pinned" | "lanAccess"> & {
+  pinned?: boolean;
+  lanAccess?: boolean;
+};
 
 export interface Stack {
   id: string;

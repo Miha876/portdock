@@ -1,4 +1,4 @@
-import { Copy, ExternalLink, Globe, Loader2, RefreshCw, Square, Terminal, X } from "lucide-react";
+import { Copy, ExternalLink, Globe, Loader2, RefreshCw, Square, Terminal, WifiOff, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,6 +16,8 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
   const toast = useStore((s) => s.toast);
   const [tab, setTab] = useState<"lan" | "internet">("lan");
   const [lan, setLan] = useState<string | null | undefined>(undefined); // undefined = loading
+  const [enablingLan, setEnablingLan] = useState(false);
+  const [lanErr, setLanErr] = useState<string | null>(null);
 
   const [cloudflared, setCloudflared] = useState<boolean | undefined>(undefined);
   const [tunnel, setTunnel] = useState<TunnelInfo | null>(null);
@@ -85,6 +87,22 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
     }
   };
 
+  const handleEnableLan = async () => {
+    if (enablingLan) return;
+    setEnablingLan(true);
+    setLanErr(null);
+    try {
+      await api.updateProject({ ...p, lanAccess: true });
+      await api.restartProject(p.id);
+      await useStore.getState().reloadProjects();
+      toast(t("qrToastLanEnabled", { name: p.name }));
+    } catch (e) {
+      setLanErr(errorMessage(e));
+    } finally {
+      setEnablingLan(false);
+    }
+  };
+
   const handleStartTunnel = async () => {
     setTunnelBusy("starting");
     setTunnelErr(null);
@@ -149,26 +167,52 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
         </div>
 
         {tab === "lan" ? (
-          <>
-            {lan === undefined ? (
-              <div className="grid h-[240px] place-items-center text-muted">{t("qrLoading")}</div>
-            ) : (
-              <div
-                className="qr-box" role="img" aria-label={t("qrAria", { name: p.name })}
-                dangerouslySetInnerHTML={{ __html: lanSvg }}
-              />
-            )}
-            <div className="grid gap-1 text-center">
-              <div className="mono select-text break-all text-[12.5px]">{lanUrl}</div>
-              {lan === null && <div className="text-[12px]" style={{ color: "var(--accent-fg)" }}>{t("qrLanMissing")}</div>}
+          p.kind === "static" && !p.lanAccess ? (
+            <div className="grid gap-3 rounded-lg border border-line bg-raised p-4 text-center">
+              <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-bg text-muted">
+                <WifiOff size={18} />
+              </div>
+              <div className="grid gap-1">
+                <div className="font-semibold">{t("qrLanDisabledTitle")}</div>
+                <p className="m-0 text-[12.5px] text-muted">{t("qrLanDisabledHint")}</p>
+              </div>
+              {lanErr && (
+                <div className="rounded-md border border-line bg-bg px-2.5 py-2 text-left text-[12px] break-words" style={{ color: "var(--err)" }}>
+                  {lanErr}
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={enablingLan}
+                onClick={() => void handleEnableLan()}
+              >
+                {enablingLan ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                {enablingLan ? t("qrEnablingLanBtn") : t("qrEnableLanBtn")}
+              </button>
             </div>
-            <button type="button" className="btn" onClick={() => void copyText(lanUrl, "toastLinkCopied")} disabled={lan === undefined}>
-              <Copy size={14} /> {t("qrCopyLink")}
-            </button>
-            <p className="m-0 text-center text-[11.5px] text-faint">
-              {p.kind === "static" ? t("qrNetworkHintStatic") : t("qrNetworkHint")}
-            </p>
-          </>
+          ) : (
+            <>
+              {lan === undefined ? (
+                <div className="grid h-[240px] place-items-center text-muted">{t("qrLoading")}</div>
+              ) : (
+                <div
+                  className="qr-box" role="img" aria-label={t("qrAria", { name: p.name })}
+                  dangerouslySetInnerHTML={{ __html: lanSvg }}
+                />
+              )}
+              <div className="grid gap-1 text-center">
+                <div className="mono select-text break-all text-[12.5px]">{lanUrl}</div>
+                {lan === null && <div className="text-[12px]" style={{ color: "var(--accent-fg)" }}>{t("qrLanMissing")}</div>}
+              </div>
+              <button type="button" className="btn" onClick={() => void copyText(lanUrl, "toastLinkCopied")} disabled={lan === undefined}>
+                <Copy size={14} /> {t("qrCopyLink")}
+              </button>
+              <p className="m-0 text-center text-[11.5px] text-faint">
+                {p.kind === "static" ? t("qrNetworkHintStatic") : t("qrNetworkHint")}
+              </p>
+            </>
+          )
         ) : cloudflared === undefined ? (
           <div className="grid h-[220px] place-items-center text-muted">
             <div className="flex items-center gap-2">

@@ -99,6 +99,7 @@ impl ConfigStore {
             port_env_var: d.port_env_var,
             auto_start: d.auto_start,
             pinned: d.pinned,
+            lan_access: d.lan_access,
             created_at: now_ms(),
         };
         g.projects.push(p.clone());
@@ -240,6 +241,7 @@ mod tests {
             port_env_var: "PORT".into(),
             auto_start: false,
             pinned: false,
+            lan_access: false,
         }
     }
 
@@ -361,5 +363,38 @@ mod tests {
         reloaded2.delete_stack(&st.id).unwrap();
         assert!(reloaded2.stacks().is_empty());
         assert!(reloaded2.delete_stack(&st.id).is_err());
+    }
+
+    #[test]
+    fn lan_access_defaults_false_for_legacy_config() {
+        let dir = tmp_dir("lan-compat");
+        let file = dir.join("config.json");
+        let legacy = serde_json::json!({
+            "version": 1,
+            "settings": {},
+            "projects": [{
+                "id": "p1",
+                "name": "legacy-static",
+                "path": dir.to_string_lossy(),
+                "kind": "static",
+                "command": null,
+                "port": 8081,
+                "env": {},
+                "portEnvVar": "PORT",
+                "autoStart": false,
+                "pinned": false,
+                "createdAt": 1
+            }]
+        });
+        std::fs::write(&file, serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+
+        let s = ConfigStore::load(file.clone()).unwrap();
+        let mut p = s.get("p1").unwrap();
+        assert!(!p.lan_access);
+
+        p.lan_access = true;
+        s.update(p).unwrap();
+        let reloaded = ConfigStore::load(file).unwrap();
+        assert!(reloaded.get("p1").unwrap().lan_access);
     }
 }
