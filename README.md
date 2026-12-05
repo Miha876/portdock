@@ -2,6 +2,8 @@
 
 **A lightweight local port manager and visual launcher for web projects.**
 
+[![Website](https://img.shields.io/badge/Website-miha876.github.io%2Fportdock-f5a623.svg)](https://miha876.github.io/portdock/)
+[![Telegram](https://img.shields.io/badge/Telegram-%40PortDock-26A5E4.svg)](https://t.me/PortDock)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8D8.svg)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584.svg)](https://www.rust-lang.org/)
@@ -26,18 +28,18 @@ Running a handful of local web projects usually means juggling terminal tabs, gu
 
 ## Features
 
-- **Visual Project Library** — Add any folder (`Ctrl+N`) with automatic stack detection for **Static HTML** (served in-process via embedded Rust `axum`), **Node.js** (Vite, Next.js, Astro, Nuxt, CRA with `npm`/`pnpm`/`yarn` lockfile detection), **Python** (Django, FastAPI, Flask, or stdlib HTTP), or any custom command.
-- **Interactive 16:10 Site Thumbnails** — Automatically captured in the background via headless Edge/Chrome once a server responds over HTTP, cached locally, with hover-to-open/start and one-click refresh.
-- **Smart Port Radar** — Natively scans listening TCP ports (IPv4 & IPv6), probes HTTP status and `Content-Type` to separate real websites from desktop background services, and lets you filter by **Websites / All HTTP / All ports**, kill a process tree, or import into your Library.
-- **External Process Detection & Takeover** — If a project's port is already running outside PortDock, the card shows **External** with PID & RAM, letting you open it, stop it, or **Take over** (stop external + restart inside PortDock).
-- **Live Logs, Stats & System Tray** — Real-time `stdout`/`stderr` slide-up console, live uptime / CPU / RAM across the process tree, tray menu with quick Start/Stop/Restart/Open, close-to-tray, Dark/Light themes, and **English / Russian** localization.
-- **Built-in Updates** — Uses `tauri-plugin-updater` to check for new releases and asks for explicit user confirmation before installing an update; nothing is installed silently.
+- **Visual Project Library** — Add any folder (`Ctrl+N` or **Drag & Drop** onto the window) with automatic stack detection for **Static HTML** (served in-process via embedded Rust `axum`), **Node.js** (Vite, Next.js, Astro, Nuxt, CRA with `npm`/`pnpm`/`yarn` lockfile detection), **Python** (Django, FastAPI, Flask, or stdlib HTTP), or any custom command. Search by name or port, filter by stack type, and **Pin** key projects to the top.
+- **Clean Cards, 16:10 Previews & Quick Actions** — Automatically captured 16:10 site thumbnails (headless Edge/Chrome, cached locally) paired with a streamlined card footer: **Console**, **VS Code**, and a `•••` menu with **Open on phone** (local SVG QR code + LAN IPv4 URL), **Terminal**, **Open folder**, **Pin**, and safe two-tier deletion (**Remove from PortDock** or move to the **Windows Recycle Bin** with name confirmation).
+- **Adaptive Smart Port Radar** — Natively scans listening TCP ports (IPv4 & IPv6), probes HTTP status and `Content-Type` to separate real websites from desktop background services, filters by **Websites / All HTTP / All ports**, and pauses completely when minimized to tray (**0% background CPU**).
+- **External Process Detection & Takeover** — If a project's port is already running outside PortDock, the card shows **External** with PID & RAM, letting you open it, stop the process tree, or **Take over** (stop external + restart inside PortDock).
+- **Live Logs, Autostart & System Tray** — Real-time `stdout`/`stderr` slide-up console, live uptime / CPU / RAM across the process tree, optional **Launch with Windows** silently to tray (`--minimized`), tray quick controls, Dark/Light themes, and **English / Russian** localization.
+- **Built-in Updates** — Uses `tauri-plugin-updater` with startup network retry and throttled tray re-checks; always asks for explicit user confirmation before installing an update.
 
 ## Screenshots
 
-| Project Library & Live Console | Smart Port Radar |
+| Project Library | Smart Port Radar |
 |---|---|
-| ![PortDock Library and Console](docs/screenshot-library.png) | ![PortDock Radar](docs/screenshot-radar.png) |
+| ![PortDock Project Library](docs/screenshot-library.png) | ![PortDock Radar](docs/screenshot-radar.png) |
 
 ## Installation
 
