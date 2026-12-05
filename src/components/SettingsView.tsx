@@ -1,4 +1,5 @@
 import { Bug, Copy, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api, errorMessage } from "../lib/ipc";
@@ -8,6 +9,7 @@ import { Field, Segmented, Switch } from "./ui";
 
 const GITHUB_REPO_URL = "https://github.com/Miha876/portdock";
 const GITHUB_BUG_REPORT_URL = `${GITHUB_REPO_URL}/issues/new`;
+const TELEGRAM_CHANNEL_URL = "https://t.me/PortDock";
 
 function maskUserPaths(text: string): string {
   return text
@@ -59,11 +61,25 @@ function Row({ title, hint, children }: { title: string; hint: string; children:
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({
+  title,
+  id,
+  sectionRef,
+  highlighted,
+  children,
+}: {
+  title: string;
+  id?: string;
+  sectionRef?: React.Ref<HTMLElement>;
+  highlighted?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="mb-7">
+    <section id={id} ref={sectionRef} className="mb-7">
       <h2 className="m-0 mb-1 text-[13px] font-bold">{title}</h2>
-      <div className="rounded-[10px] border border-line bg-raised px-4">{children}</div>
+      <div className={`settings-card rounded-[10px] border border-line bg-raised px-4 ${highlighted ? "is-highlighted" : ""}`}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -75,9 +91,42 @@ export function SettingsView() {
   const update = useStore((s) => s.update);
   const checkForUpdates = useStore((s) => s.checkForUpdates);
   const installUpdate = useStore((s) => s.installUpdate);
+  const settingsAnchor = useStore((s) => s.settingsAnchor);
+  const clearSettingsAnchor = useStore((s) => s.clearSettingsAnchor);
   const save = useStore((s) => s.saveSettings);
   const toast = useStore((s) => s.toast);
   const patch = (p: Partial<Settings>) => save({ ...settings, ...p });
+
+  const updatesRef = useRef<HTMLElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [highlightUpdates, setHighlightUpdates] = useState(false);
+
+  useEffect(() => {
+    if (settingsAnchor !== "updates") return;
+    const raf = window.requestAnimationFrame(() => {
+      updatesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      clearSettingsAnchor();
+    });
+    setHighlightUpdates(true);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightUpdates(false);
+      highlightTimerRef.current = null;
+    }, 1500);
+    return () => {
+      window.cancelAnimationFrame(raf);
+    };
+  }, [settingsAnchor, clearSettingsAnchor]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateBusy =
     update.phase === "checking" || update.phase === "downloading" || update.phase === "installing";
@@ -189,7 +238,12 @@ export function SettingsView() {
               </select>
             </Row>
           </Group>
-          <Group title={t("groupUpdates")}>
+          <Group
+            id="settings-updates"
+            sectionRef={updatesRef}
+            highlighted={highlightUpdates}
+            title={t("groupUpdates")}
+          >
             <Row title={t("settingAutoUpdateTitle")} hint={t("settingAutoUpdateHint")}>
               <Switch
                 label={t("settingAutoUpdateTitle")}
@@ -284,6 +338,16 @@ export function SettingsView() {
                 onClick={() => api.openInBrowser(GITHUB_REPO_URL).catch((e) => toast(errorMessage(e), "error"))}
               >
                 Miha876/portdock
+                <ExternalLink size={13} strokeWidth={2} />
+              </button>
+            </Row>
+            <Row title={t("settingTelegramTitle")} hint={t("settingTelegramHint")}>
+              <button
+                type="button"
+                className="btn btn-ghost mono text-[12px]"
+                onClick={() => api.openInBrowser(TELEGRAM_CHANNEL_URL).catch((e) => toast(errorMessage(e), "error"))}
+              >
+                @PortDock
                 <ExternalLink size={13} strokeWidth={2} />
               </button>
             </Row>

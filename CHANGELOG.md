@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1]
+
+### Fixed
+
+- Built-in Static HTML server now binds to `0.0.0.0:{port}` so "Open on phone (QR)" works over local Wi-Fi out of the box.
+- Fixed QR modal header overflow on long project names so the close button (`×`) never clips against the right border.
+- Clicking the sidebar update pill or update toast action now smoothly scrolls to and highlights the Updates section in Settings.
+
+### Added
+
+- Link to the Telegram channel (`@PortDock`) in Settings → About.
+
 ## [0.4.0]
 
 ### Added
@@ -60,7 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - System tray integration with quick project controls.
 - English and Russian localization.
 
-[Unreleased]: https://github.com/Miha876/portdock/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Miha876/portdock/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/Miha876/portdock/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Miha876/portdock/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Miha876/portdock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Miha876/portdock/compare/v0.1.0...v0.2.0
