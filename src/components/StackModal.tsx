@@ -1,12 +1,12 @@
-import { Check, Layers, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Layers, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../lib/i18n";
 import { errorMessage } from "../lib/ipc";
-import type { Stack } from "../lib/types";
+import type { Project, Stack } from "../lib/types";
 import { useStore } from "../store";
-import { ConfirmButton, Field, StatusDot } from "./ui";
+import { ConfirmButton, Field, StatusDot, Switch } from "./ui";
 
 export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: () => void }) {
   const { t, kindLabel } = useT();
@@ -21,6 +21,7 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
   const [selected, setSelected] = useState<string[]>(() =>
     (stack?.projectIds ?? []).filter((id) => projects.some((p) => p.id === id)),
   );
+  const [sequential, setSequential] = useState<boolean>(stack?.sequential ?? false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +46,27 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const moveSelected = (index: number, delta: -1 | 1) => {
+    setSelected((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = prev.slice();
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const orderedProjects = useMemo(() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    const picked = selected
+      .map((id) => byId.get(id))
+      .filter((p): p is Project => Boolean(p));
+    const pickedSet = new Set(selected);
+    const rest = projects.filter((p) => !pickedSet.has(p.id));
+    return [...picked, ...rest];
+  }, [projects, selected]);
+
   const nameErr = !name.trim() ? t("stackErrName") : null;
   const projErr = selected.length === 0 ? t("stackErrProjects") : null;
   const valid = !nameErr && !projErr;
@@ -57,10 +79,10 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
     try {
       const trimmed = name.trim();
       if (stack) {
-        await updateStack({ id: stack.id, name: trimmed, projectIds: selected });
+        await updateStack({ id: stack.id, name: trimmed, projectIds: selected, sequential });
         toast(t("stackToastSaved", { name: trimmed }));
       } else {
-        await addStack({ name: trimmed, projectIds: selected });
+        await addStack({ name: trimmed, projectIds: selected, sequential });
         toast(t("stackToastCreated", { name: trimmed }));
       }
       onClose();
@@ -133,7 +155,13 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
 
         <Field
           label={`${t("stackFieldProjects")} (${selected.length})`}
-          hint={tried && projErr ? <span style={{ color: "var(--err)" }}>{projErr}</span> : undefined}
+          hint={
+            tried && projErr ? (
+              <span style={{ color: "var(--err)" }}>{projErr}</span>
+            ) : selected.length > 1 ? (
+              t("stackOrderHint")
+            ) : undefined
+          }
         >
           {projects.length === 0 ? (
             <div className="rounded-lg border border-line bg-bg px-3 py-4 text-center text-[12px] text-muted">
@@ -141,31 +169,79 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
             </div>
           ) : (
             <div className="stack-pick-list" role="group" aria-label={t("stackFieldProjects")}>
-              {projects.map((p) => {
-                const checked = selected.includes(p.id);
+              {orderedProjects.map((p) => {
+                const orderIdx = selected.indexOf(p.id);
+                const checked = orderIdx !== -1;
                 const status = runtime[p.id]?.status ?? "stopped";
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
                     className={`stack-pick-row ${checked ? "is-checked" : ""}`}
-                    onClick={() => toggleProject(p.id)}
                   >
-                    <span className="stack-checkbox" aria-hidden="true">
-                      {checked && <Check size={12} strokeWidth={2.8} />}
-                    </span>
-                    <StatusDot status={status} />
-                    <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                    <span className="mono text-[11.5px] text-muted">:{p.port}</span>
-                    <span className="text-[11px] text-faint">{kindLabel(p.kind)}</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      className="stack-pick-main"
+                      onClick={() => toggleProject(p.id)}
+                    >
+                      <span className="stack-checkbox" aria-hidden="true">
+                        {checked && <Check size={12} strokeWidth={2.8} />}
+                      </span>
+                      {checked && (
+                        <span className="stack-order-badge mono" aria-hidden="true">
+                          {orderIdx + 1}
+                        </span>
+                      )}
+                      <StatusDot status={status} />
+                      <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                      <span className="mono text-[11.5px] text-muted">:{p.port}</span>
+                      <span className="text-[11px] text-faint">{kindLabel(p.kind)}</span>
+                    </button>
+                    {checked && selected.length > 1 && (
+                      <div className="stack-reorder-btns">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 22, height: 22 }}
+                          disabled={orderIdx === 0}
+                          title={t("stackMoveUpAria")}
+                          aria-label={t("stackMoveUpAria")}
+                          onClick={() => moveSelected(orderIdx, -1)}
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 22, height: 22 }}
+                          disabled={orderIdx === selected.length - 1}
+                          title={t("stackMoveDownAria")}
+                          aria-label={t("stackMoveDownAria")}
+                          onClick={() => moveSelected(orderIdx, 1)}
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
           )}
         </Field>
+
+        <div className="stack-seq-box">
+          <div className="min-w-0 flex-1">
+            <div className="text-[12.5px] font-semibold leading-snug">{t("stackSequentialTitle")}</div>
+            <div className="mt-0.5 text-[11.5px] text-faint">{t("stackSequentialHint")}</div>
+          </div>
+          <Switch
+            checked={sequential}
+            onChange={setSequential}
+            label={t("stackSequentialTitle")}
+          />
+        </div>
 
         <div className="flex items-center justify-end gap-2 pt-1">
           {stack && (

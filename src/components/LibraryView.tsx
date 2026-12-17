@@ -134,7 +134,7 @@ function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void
   const activeCount = memberProjects.filter((p) => isActive(runtime[p.id]?.status)).length;
   const anyActive = activeCount > 0;
   const allActive = total > 0 && activeCount === total;
-  const memberNames = memberProjects.map((p) => p.name).join(", ");
+  const memberNames = memberProjects.map((p) => p.name).join(stack.sequential ? " → " : ", ");
 
   const handleToggle = async () => {
     if (busy || total === 0) return;

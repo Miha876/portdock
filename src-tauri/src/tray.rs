@@ -187,11 +187,19 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "stop_all" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                let rt = app.state::<AppState>().runtime.clone();
-                let res = tauri::async_runtime::spawn_blocking(move || rt.stop_all_blocking()).await;
+                let state = app.state::<AppState>();
+                let rt = state.runtime.clone();
+                let tn = state.tunnels.clone();
+                let res = tauri::async_runtime::spawn_blocking(move || {
+                    tn.stop_all_blocking();
+                    rt.stop_all_blocking();
+                })
+                .await;
                 if let Err(e) = res {
                     let _ = app.emit("app://error", e.to_string());
                 }
+                let snap = app.state::<AppState>().runtime.snapshot(false).await;
+                let _ = app.emit("runtime://changed", &snap);
                 refresh(&app);
             });
         }

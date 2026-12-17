@@ -3,13 +3,13 @@ use crate::events::{emit, Emitter};
 use crate::platform;
 use crate::state::AppState;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::State;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::mpsc;
@@ -18,6 +18,15 @@ use tokio::sync::mpsc;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const TUNNEL_START_TIMEOUT: Duration = Duration::from_secs(20);
+const REACHABILITY_TIMEOUT: Duration = Duration::from_secs(6);
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TunnelProvider {
+    #[default]
+    Cloudflare,
+    Ssh,
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +35,9 @@ pub struct TunnelInfo {
     pub port: u16,
     pub url: String,
     pub pid: u32,
+    pub provider: TunnelProvider,
+    pub reachable: Option<bool>,
+    pub reachability_error: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -40,6 +52,23 @@ struct TunnelEntry {
     port: u16,
     url: String,
     pid: u32,
+    provider: TunnelProvider,
+    reachable: Option<bool>,
+    reachability_error: Option<String>,
+}
+
+impl TunnelEntry {
+    fn to_info(&self, project_id: &str) -> TunnelInfo {
+        TunnelInfo {
+            project_id: project_id.to_string(),
+            port: self.port,
+            url: self.url.clone(),
+            pid: self.pid,
+            provider: self.provider,
+            reachable: self.reachable,
+            reachability_error: self.reachability_error.clone(),
+        }
+    }
 }
 
 pub struct TunnelManager {
@@ -58,12 +87,11 @@ impl TunnelManager {
     }
 
     pub fn get(&self, project_id: &str) -> Option<TunnelInfo> {
-        self.entries.lock().unwrap().get(project_id).map(|e| TunnelInfo {
-            project_id: project_id.to_string(),
-            port: e.port,
-            url: e.url.clone(),
-            pid: e.pid,
-        })
+        self.entries
+            .lock()
+            .unwrap()
+            .get(project_id)
+            .map(|e| e.to_info(project_id))
     }
 
     fn emit_status(&self, project_id: &str, tunnel: Option<TunnelInfo>) {
@@ -77,23 +105,58 @@ impl TunnelManager {
         );
     }
 
-    pub async fn start(self: &Arc<Self>, project_id: String, port: u16) -> Result<TunnelInfo> {
-        // Reuse existing active tunnel if it already targets the same port.
+    pub async fn start(
+        self: &Arc<Self>,
+        project_id: String,
+        port: u16,
+        provider: TunnelProvider,
+    ) -> Result<TunnelInfo> {
+        // Reuse existing active tunnel if it already targets the same port and provider.
         if let Some(existing) = self.get(&project_id) {
-            if existing.port == port {
+            if existing.port == port && existing.provider == provider {
                 return Ok(existing);
             }
             self.stop(&project_id).await?;
         }
 
-        let bin = find_cloudflared().ok_or_else(|| {
-            AppError::msg("cloudflared is not installed (install with: winget install Cloudflare.cloudflared)")
-        })?;
+        let (mut cmd, provider_label) = match provider {
+            TunnelProvider::Cloudflare => {
+                let bin = find_cloudflared().ok_or_else(|| {
+                    AppError::msg(
+                        "cloudflared is not installed (install with: winget install Cloudflare.cloudflared)",
+                    )
+                })?;
+                let target_url = format!("http://127.0.0.1:{port}");
+                let mut cmd = tokio::process::Command::new(&bin);
+                cmd.args(["tunnel", "--no-autoupdate", "--url", &target_url]);
+                (cmd, "cloudflared")
+            }
+            TunnelProvider::Ssh => {
+                let bin = find_ssh().ok_or_else(|| {
+                    AppError::msg(
+                        "ssh client is not installed (OpenSSH Client is built into Windows 10/11)",
+                    )
+                })?;
+                let forward = format!("80:127.0.0.1:{port}");
+                let mut cmd = tokio::process::Command::new(&bin);
+                cmd.args([
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "ServerAliveInterval=30",
+                    "-o",
+                    "ExitOnForwardFailure=yes",
+                    "-o",
+                    "ConnectTimeout=15",
+                    "-R",
+                    &forward,
+                    "nokey@localhost.run",
+                ]);
+                (cmd, "ssh")
+            }
+        };
 
-        let target_url = format!("http://127.0.0.1:{port}");
-        let mut cmd = tokio::process::Command::new(&bin);
-        cmd.args(["tunnel", "--no-autoupdate", "--url", &target_url])
-            .stdin(Stdio::null())
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
@@ -101,20 +164,20 @@ impl TunnelManager {
 
         let mut child = cmd
             .spawn()
-            .map_err(|e| AppError::msg(format!("Failed to start cloudflared: {e}")))?;
+            .map_err(|e| AppError::msg(format!("Failed to start {provider_label}: {e}")))?;
         let pid = child
             .id()
-            .ok_or_else(|| AppError::msg("cloudflared exited immediately"))?;
+            .ok_or_else(|| AppError::msg(format!("{provider_label} exited immediately")))?;
         platform::bind_to_app_lifetime(pid);
 
         let (url_tx, mut url_rx) = mpsc::unbounded_channel::<String>();
         let last_err = Arc::new(Mutex::new(String::new()));
 
         if let Some(stdout) = child.stdout.take() {
-            spawn_reader(stdout, url_tx.clone(), last_err.clone());
+            spawn_reader(stdout, provider, url_tx.clone(), last_err.clone());
         }
         if let Some(stderr) = child.stderr.take() {
-            spawn_reader(stderr, url_tx, last_err.clone());
+            spawn_reader(stderr, provider, url_tx, last_err.clone());
         }
 
         let url = tokio::select! {
@@ -125,9 +188,9 @@ impl TunnelManager {
                         let _ = tauri::async_runtime::spawn_blocking(move || platform::kill_tree(pid)).await;
                         let detail = last_err.lock().unwrap().clone();
                         return Err(AppError::msg(if detail.is_empty() {
-                            "cloudflared closed before providing a tunnel URL".into()
+                            format!("{provider_label} closed before providing a tunnel URL")
                         } else {
-                            format!("cloudflared exited: {detail}")
+                            format!("{provider_label} exited: {detail}")
                         }));
                     }
                 }
@@ -136,23 +199,32 @@ impl TunnelManager {
                 let detail = last_err.lock().unwrap().clone();
                 let code = status.ok().and_then(|s| s.code());
                 return Err(AppError::msg(if !detail.is_empty() {
-                    format!("cloudflared exited: {detail}")
+                    format!("{provider_label} exited: {detail}")
                 } else {
-                    format!("cloudflared exited early (code {})", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()))
+                    format!(
+                        "{provider_label} exited early (code {})",
+                        code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())
+                    )
                 }));
             }
             _ = tokio::time::sleep(TUNNEL_START_TIMEOUT) => {
                 let _ = tauri::async_runtime::spawn_blocking(move || platform::kill_tree(pid)).await;
-                return Err(AppError::msg("Timed out waiting for Cloudflare tunnel URL"));
+                return Err(AppError::msg(match provider {
+                    TunnelProvider::Cloudflare => "Timed out waiting for Cloudflare tunnel URL",
+                    TunnelProvider::Ssh => "Timed out waiting for SSH (localhost.run) tunnel URL",
+                }));
             }
         };
 
         let gen = self.gen.fetch_add(1, Ordering::SeqCst) + 1;
-        let info = TunnelInfo {
+        let initial_info = TunnelInfo {
             project_id: project_id.clone(),
             port,
             url: url.clone(),
             pid,
+            provider,
+            reachable: None,
+            reachability_error: None,
         };
 
         // If another concurrent start raced us for the same project, kill the superseded one.
@@ -163,8 +235,11 @@ impl TunnelManager {
                 TunnelEntry {
                     gen,
                     port,
-                    url,
+                    url: url.clone(),
                     pid,
+                    provider,
+                    reachable: None,
+                    reachability_error: None,
                 },
             )
             .map(|old| old.pid)
@@ -173,7 +248,7 @@ impl TunnelManager {
             let _ = tauri::async_runtime::spawn_blocking(move || platform::kill_tree(old_pid)).await;
         }
 
-        self.emit_status(&project_id, Some(info.clone()));
+        self.emit_status(&project_id, Some(initial_info.clone()));
 
         let me = self.clone();
         let watch_id = project_id.clone();
@@ -182,7 +257,60 @@ impl TunnelManager {
             me.on_exit(&watch_id, gen);
         });
 
-        Ok(info)
+        // Actively probe the public tunnel URL from the current network so blocked providers
+        // (e.g. Cloudflare in restricted networks) surface a clear warning immediately.
+        let (reachable, reach_err) = check_url_reachable(&url).await;
+        let final_info = {
+            let mut g = self.entries.lock().unwrap();
+            if let Some(entry) = g.get_mut(&project_id).filter(|e| e.gen == gen) {
+                entry.reachable = Some(reachable);
+                entry.reachability_error = reach_err;
+                Some(entry.to_info(&project_id))
+            } else {
+                None
+            }
+        };
+
+        if let Some(info) = final_info {
+            self.emit_status(&project_id, Some(info.clone()));
+            Ok(info)
+        } else {
+            Ok(initial_info)
+        }
+    }
+
+    pub async fn recheck(&self, project_id: &str) -> Result<Option<TunnelInfo>> {
+        let target = {
+            let mut g = self.entries.lock().unwrap();
+            if let Some(entry) = g.get_mut(project_id) {
+                entry.reachable = None;
+                entry.reachability_error = None;
+                let info = entry.to_info(project_id);
+                Some((entry.gen, entry.url.clone(), info))
+            } else {
+                None
+            }
+        };
+        let Some((gen, url, checking_info)) = target else {
+            return Ok(None);
+        };
+        self.emit_status(project_id, Some(checking_info));
+
+        let (reachable, reach_err) = check_url_reachable(&url).await;
+        let updated = {
+            let mut g = self.entries.lock().unwrap();
+            if let Some(entry) = g.get_mut(project_id).filter(|e| e.gen == gen) {
+                entry.reachable = Some(reachable);
+                entry.reachability_error = reach_err;
+                Some(entry.to_info(project_id))
+            } else {
+                None
+            }
+        };
+        if let Some(ref info) = updated {
+            self.emit_status(project_id, Some(info.clone()));
+        }
+        Ok(updated)
     }
 
     fn on_exit(&self, project_id: &str, gen: u64) {
@@ -218,8 +346,71 @@ impl TunnelManager {
     }
 }
 
+fn reachability_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(REACHABILITY_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::limited(5))
+            .build()
+            .expect("tunnel reachability http client")
+    })
+}
+
+pub async fn check_url_reachable(url: &str) -> (bool, Option<String>) {
+    check_url_reachable_with_timeout(url, REACHABILITY_TIMEOUT).await
+}
+
+pub async fn check_url_reachable_with_timeout(url: &str, timeout: Duration) -> (bool, Option<String>) {
+    let deadline = Instant::now() + timeout;
+    let client = reachability_client();
+    let mut last_error = String::new();
+
+    for attempt in 0..2 {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining < Duration::from_millis(150) {
+            break;
+        }
+
+        match client.get(url).timeout(remaining).send().await {
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                if code != 530 {
+                    return (true, None);
+                }
+                last_error = format!("HTTP {code} (tunnel origin unreachable)");
+            }
+            Err(err) => {
+                last_error = if err.is_timeout() {
+                    format!("Timed out after {} s", timeout.as_secs().max(1))
+                } else if err.is_connect() {
+                    "Connection failed or blocked by network".into()
+                } else {
+                    err.to_string()
+                };
+            }
+        }
+
+        // Fresh tunnel subdomains (especially trycloudflare.com) can need a brief DNS propagation window.
+        if attempt == 0 {
+            let remaining_after = deadline.saturating_duration_since(Instant::now());
+            if remaining_after > Duration::from_millis(1200) {
+                tokio::time::sleep(Duration::from_millis(700)).await;
+            } else {
+                break;
+            }
+        }
+    }
+
+    if last_error.is_empty() {
+        last_error = format!("Timed out after {} s", timeout.as_secs().max(1));
+    }
+    (false, Some(last_error))
+}
+
 fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(
     r: R,
+    provider: TunnelProvider,
     url_tx: mpsc::UnboundedSender<String>,
     last_err: Arc<Mutex<String>>,
 ) {
@@ -236,11 +427,12 @@ fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(
                         .trim_end_matches(['\r', '\n'])
                         .to_string();
                     if !sent {
-                        if let Some(url) = extract_trycloudflare_url(&line) {
+                        if let Some(url) = extract_tunnel_url(provider, &line) {
                             let _ = url_tx.send(url);
                             sent = true;
                         } else {
-                            let trimmed = line.trim();
+                            let cleaned = strip_ansi(&line);
+                            let trimmed = cleaned.trim();
                             if !trimmed.is_empty() {
                                 *last_err.lock().unwrap() = trimmed.to_string();
                             }
@@ -252,11 +444,33 @@ fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(
     });
 }
 
+fn strip_ansi(line: &str) -> String {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"\x1b\[[0-9;?]*[a-zA-Z]").expect("valid ansi regex"));
+    re.replace_all(line, "").into_owned()
+}
+
+pub fn extract_tunnel_url(provider: TunnelProvider, line: &str) -> Option<String> {
+    match provider {
+        TunnelProvider::Cloudflare => extract_trycloudflare_url(line),
+        TunnelProvider::Ssh => extract_lhr_url(line),
+    }
+}
+
 /// Extract a `https://<slug>.trycloudflare.com` URL from a cloudflared log line.
 pub fn extract_trycloudflare_url(line: &str) -> Option<String> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| {
         Regex::new(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com").expect("valid regex")
+    });
+    re.find(line).map(|m| m.as_str().to_string())
+}
+
+/// Extract a `https://<slug>.lhr.life` URL from localhost.run SSH output.
+pub fn extract_lhr_url(line: &str) -> Option<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.lhr\.life").expect("valid regex")
     });
     re.find(line).map(|m| m.as_str().to_string())
 }
@@ -318,9 +532,62 @@ pub fn find_cloudflared() -> Option<PathBuf> {
     None
 }
 
+/// Locate the system OpenSSH client binary (`ssh.exe` on Windows, `ssh` on Unix).
+pub fn find_ssh() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["ssh.exe", "ssh"]
+    } else {
+        &["ssh"]
+    };
+
+    if let Some(path_env) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            for name in names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        let sys_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let pf = std::env::var("ProgramFiles").unwrap_or_default();
+        let fallbacks = [
+            format!(r"{sys_root}\System32\OpenSSH\ssh.exe"),
+            format!(r"{pf}\Git\usr\bin\ssh.exe"),
+        ];
+        for p in fallbacks {
+            let path = PathBuf::from(p);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        for p in ["/usr/bin/ssh", "/usr/local/bin/ssh"] {
+            let path = PathBuf::from(p);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+
+    None
+}
+
 #[tauri::command]
 pub fn check_cloudflared() -> bool {
     find_cloudflared().is_some()
+}
+
+#[tauri::command]
+pub fn check_ssh() -> bool {
+    find_ssh().is_some()
 }
 
 #[tauri::command]
@@ -329,9 +596,24 @@ pub fn get_tunnel(state: State<'_, AppState>, project_id: String) -> Option<Tunn
 }
 
 #[tauri::command]
-pub async fn start_tunnel(state: State<'_, AppState>, project_id: String) -> Result<TunnelInfo> {
+pub async fn start_tunnel(
+    state: State<'_, AppState>,
+    project_id: String,
+    provider: Option<TunnelProvider>,
+) -> Result<TunnelInfo> {
     let project = state.store.get(&project_id)?;
-    state.tunnels.start(project.id, project.port).await
+    state
+        .tunnels
+        .start(project.id, project.port, provider.unwrap_or_default())
+        .await
+}
+
+#[tauri::command]
+pub async fn recheck_tunnel(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Option<TunnelInfo>> {
+    state.tunnels.recheck(&project_id).await
 }
 
 #[tauri::command]
@@ -342,6 +624,7 @@ pub async fn stop_tunnel(state: State<'_, AppState>, project_id: String) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
     fn parses_trycloudflare_url_from_banner() {
@@ -354,17 +637,100 @@ mod tests {
 
     #[test]
     fn ignores_non_trycloudflare_urls() {
-        assert_eq!(extract_trycloudflare_url("INF Visit https://cloudflare.com/docs"), None);
+        assert_eq!(
+            extract_trycloudflare_url("INF Visit https://cloudflare.com/docs"),
+            None
+        );
         assert_eq!(extract_trycloudflare_url("INF http://127.0.0.1:3000"), None);
-        assert_eq!(extract_trycloudflare_url("INF https://.trycloudflare.com"), None);
+        assert_eq!(
+            extract_trycloudflare_url("INF https://.trycloudflare.com"),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_lhr_life_url_from_ssh_output() {
+        let line = "c8e3f9a1b2d4e5.lhr.life tunneled with tls termination, https://c8e3f9a1b2d4e5.lhr.life";
+        assert_eq!(
+            extract_lhr_url(line).as_deref(),
+            Some("https://c8e3f9a1b2d4e5.lhr.life")
+        );
+        let colored = "\x1b[32mhttps://a1b2c3.lhr.life\x1b[0m";
+        assert_eq!(
+            extract_lhr_url(colored).as_deref(),
+            Some("https://a1b2c3.lhr.life")
+        );
+    }
+
+    #[test]
+    fn ignores_invalid_lhr_urls() {
+        assert_eq!(extract_lhr_url("https://localhost.run/docs"), None);
+        assert_eq!(extract_lhr_url("https://.lhr.life"), None);
+        assert_eq!(extract_lhr_url("http://abc123.lhr.life"), None);
     }
 
     #[test]
     fn manager_starts_empty_and_clears_on_stop_all() {
-        let emitter: Emitter = Arc::new(|_, _| {});
+        let events: Arc<Mutex<Vec<(String, serde_json::Value)>>> = Arc::new(Mutex::new(vec![]));
+        let ev2 = events.clone();
+        let emitter: Emitter = Arc::new(move |name, val| {
+            ev2.lock().unwrap().push((name.to_string(), val));
+        });
         let mgr = TunnelManager::new(emitter);
         assert!(mgr.get("p1").is_none());
+        mgr.entries.lock().unwrap().insert(
+            "p1".into(),
+            TunnelEntry {
+                gen: 1,
+                port: 3000,
+                url: "https://demo.lhr.life".into(),
+                pid: 0,
+                provider: TunnelProvider::Ssh,
+                reachable: Some(true),
+                reachability_error: None,
+            },
+        );
+        assert!(mgr.get("p1").is_some());
         mgr.stop_all_blocking();
         assert!(mgr.get("p1").is_none());
+        let recorded = events.lock().unwrap();
+        assert!(recorded
+            .iter()
+            .any(|(name, v)| name == "tunnel://status" && v["projectId"] == "p1" && v["tunnel"].is_null()));
+    }
+
+    #[tokio::test]
+    async fn reachability_check_detects_ok_and_closed_endpoints() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ok_port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = listener.accept().await else { break };
+                let mut buf = [0u8; 512];
+                let _ = s.read(&mut buf).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK")
+                    .await;
+            }
+        });
+
+        let (ok, err) = check_url_reachable_with_timeout(
+            &format!("http://127.0.0.1:{ok_port}"),
+            Duration::from_secs(2),
+        )
+        .await;
+        assert!(ok, "expected reachable local server, got err: {err:?}");
+        assert!(err.is_none());
+
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let (ok2, err2) = check_url_reachable_with_timeout(
+            &format!("http://127.0.0.1:{closed_port}"),
+            Duration::from_millis(800),
+        )
+        .await;
+        assert!(!ok2);
+        assert!(err2.is_some());
     }
 }

@@ -99,6 +99,8 @@ pub struct Stack {
     pub name: String,
     #[serde(default)]
     pub project_ids: Vec<String>,
+    #[serde(default)]
+    pub sequential: bool,
 }
 
 /// Payload for creating a stack (no id yet).
@@ -108,6 +110,8 @@ pub struct StackDraft {
     pub name: String,
     #[serde(default)]
     pub project_ids: Vec<String>,
+    #[serde(default)]
+    pub sequential: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

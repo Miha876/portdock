@@ -80,7 +80,7 @@ export function ConsoleDrawer() {
             <StatusDot status={status} />
             <strong className="text-[13px]">{project.name}</strong>
             <span className="text-muted">{statusLabel(status)}</span>
-            {status === "running" && rt && (
+            {(status === "running" || status === "no_http") && rt && (
               <span className="mono ml-2 flex gap-3 text-[11.5px] text-muted">
                 <span>pid {rt.pid ?? "-"}</span>
                 <span>{formatUptime(rt.uptimeSecs)}</span>

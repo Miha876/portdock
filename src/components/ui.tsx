@@ -8,6 +8,7 @@ export function StatusDot({ status }: { status: Status }) {
 export const statusLabel: Record<Status, string> = {
   starting: "Starting",
   running: "Running",
+  no_http: "No HTTP",
   stopped: "Stopped",
   error: "Crashed",
   external: "External",

@@ -200,6 +200,7 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 .dot-running { background: var(--ok); }
 .dot-running::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--ok); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
 .dot-starting { background: var(--accent); animation: breathe 1s ease-in-out infinite; }
+.dot-no_http { background: var(--accent); }
 .dot-external { background: var(--ext); }
 .dot-error { background: var(--err); }
 @keyframes ping { 0% { transform: scale(0.5); opacity: 0.7; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
@@ -291,6 +292,7 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 .card[data-status="running"] { border-color: color-mix(in srgb, var(--ok) 38%, var(--line)); }
 .card[data-status="external"] { border-color: color-mix(in srgb, var(--ext) 38%, var(--line)); }
 .card[data-status="starting"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.card[data-status="no_http"] { border-color: color-mix(in srgb, var(--accent) 58%, var(--line)); }
 .card[data-status="error"] { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
 .card-enter { animation: card-in 380ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
 @keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
@@ -594,8 +596,8 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
   background: var(--bg); border: 1px solid var(--line);
 }
 .stack-pick-row {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; padding: 7px 9px; border-radius: 7px;
+  display: flex; align-items: center; gap: 4px;
+  width: 100%; padding: 3px 6px 3px 4px; border-radius: 7px;
   border: 1px solid transparent; background: transparent;
   color: var(--text); text-align: left;
   transition: background 110ms, border-color 110ms;
@@ -604,6 +606,25 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 .stack-pick-row.is-checked {
   background: var(--raised);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.stack-pick-main {
+  display: flex; align-items: center; gap: 8px;
+  flex: 1; min-width: 0; padding: 4px 5px;
+  border: 0; background: transparent; color: inherit; text-align: left;
+}
+.stack-order-badge {
+  display: inline-grid; place-items: center; flex: none;
+  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px;
+  background: var(--accent-soft); color: var(--accent-fg);
+  font-size: 10.5px; font-weight: 700;
+}
+.stack-reorder-btns {
+  display: flex; align-items: center; gap: 1px; flex: none;
+}
+.stack-seq-box {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; border-radius: 9px;
+  background: var(--raised); border: 1px solid var(--line);
 }
 .stack-checkbox {
   display: inline-grid; place-items: center; flex: none;

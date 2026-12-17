@@ -26,7 +26,7 @@ const DEFAULT_SETTINGS: Settings = {
   browserPath: null, theme: "system", language: "system", startMinimized: false,
   launchAtStartup: false, autoCheckUpdates: true,
 };
-const DEFAULT_APP_INFO: AppInfo = { version: "0.7.1", gitHash: "dev", buildDate: "", os: "Windows" };
+const DEFAULT_APP_INFO: AppInfo = { version: "0.8.0", gitHash: "dev", buildDate: "", os: "Windows" };
 
 interface Store {
   ready: boolean;
@@ -222,7 +222,10 @@ export const useStore = create<Store>((set, get) => {
                 ...prev, ...info,
                 cpu: prev?.cpu ?? 0,
                 memBytes: prev?.memBytes ?? 0,
-                uptimeSecs: info.status === "starting" || info.status === "running" ? prev?.uptimeSecs ?? 0 : 0,
+                uptimeSecs:
+                  info.status === "starting" || info.status === "running" || info.status === "no_http"
+                    ? prev?.uptimeSecs ?? 0
+                    : 0,
               },
             },
           };
@@ -232,6 +235,26 @@ export const useStore = create<Store>((set, get) => {
         set((s) => {
           const next = { ...s.runtime };
           for (const r of list) next[r.id] = r;
+          return { runtime: next };
+        }),
+      );
+      await on<RuntimeInfo[]>("runtime://changed", (list) =>
+        set((s) => {
+          const activeById = new Map(list.map((r) => [r.id, r]));
+          const next: Record<string, RuntimeInfo> = {};
+          for (const [id, prev] of Object.entries(s.runtime)) {
+            const cur = activeById.get(id);
+            if (cur) {
+              next[id] = cur;
+            } else if (isActive(prev.status)) {
+              next[id] = { ...prev, status: "stopped", pid: null, cpu: 0, memBytes: 0, uptimeSecs: 0 };
+            } else {
+              next[id] = prev;
+            }
+          }
+          for (const r of list) {
+            next[r.id] = r;
+          }
           return { runtime: next };
         }),
       );
@@ -368,7 +391,11 @@ export const useStore = create<Store>((set, get) => {
       const stack = get().stacks.find((x) => x.id === id);
       const rt = get().runtime;
       const toStart = stack ? stack.projectIds.filter((pid) => !isActive(rt[pid]?.status)) : [];
-      for (const pid of toStart) setStatus(pid, "starting");
+      if (stack?.sequential) {
+        if (toStart[0]) setStatus(toStart[0], "starting");
+      } else {
+        for (const pid of toStart) setStatus(pid, "starting");
+      }
       try {
         await api.startStack(id);
       } catch (e) {
@@ -423,4 +450,4 @@ export const useStore = create<Store>((set, get) => {
   };
 });
 
-export const isActive = (s?: Status) => s === "starting" || s === "running";
+export const isActive = (s?: Status) => s === "starting" || s === "running" || s === "no_http";
