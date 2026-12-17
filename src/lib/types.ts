@@ -1,5 +1,5 @@
 export type ProjectKind = "static" | "node" | "python" | "custom";
-export type Status = "starting" | "running" | "stopped" | "error" | "external";
+export type Status = "starting" | "running" | "no_http" | "stopped" | "error" | "external";
 export type Language = "system" | "ru" | "en";
 export type RadarMode = "paused" | "background" | "active";
 
@@ -27,6 +27,7 @@ export interface Stack {
   id: string;
   name: string;
   projectIds: string[];
+  sequential: boolean;
 }
 
 export type StackDraft = Omit<Stack, "id">;
@@ -115,11 +116,16 @@ export interface EnvFileData {
   content: string;
 }
 
+export type TunnelProvider = "cloudflare" | "ssh";
+
 export interface TunnelInfo {
   projectId: string;
   port: number;
   url: string;
   pid: number;
+  provider: TunnelProvider;
+  reachable: boolean | null;
+  reachabilityError: string | null;
 }
 
 export interface TunnelStatusEvent {

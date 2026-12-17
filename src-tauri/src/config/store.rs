@@ -181,7 +181,12 @@ impl ConfigStore {
         if project_ids.is_empty() {
             return Err(AppError::msg("Select at least one project"));
         }
-        let stack = Stack { id: uuid::Uuid::new_v4().to_string(), name, project_ids };
+        let stack = Stack {
+            id: uuid::Uuid::new_v4().to_string(),
+            name,
+            project_ids,
+            sequential: d.sequential,
+        };
         g.stacks.push(stack.clone());
         Self::write(&self.path, &g)?;
         Ok(stack)
@@ -204,6 +209,7 @@ impl ConfigStore {
             .ok_or_else(|| AppError::NotFound(format!("stack {}", s.id)))?;
         slot.name = name;
         slot.project_ids = project_ids;
+        slot.sequential = s.sequential;
         let out = slot.clone();
         Self::write(&self.path, &g)?;
         Ok(out)
@@ -329,18 +335,20 @@ mod tests {
         let p2 = s.add(draft(&dir, "api", 8000)).unwrap();
 
         // Rejects empty name or empty project list
-        assert!(s.add_stack(StackDraft { name: "  ".into(), project_ids: vec![p1.id.clone()] }).is_err());
-        assert!(s.add_stack(StackDraft { name: "empty".into(), project_ids: vec![] }).is_err());
+        assert!(s.add_stack(StackDraft { name: "  ".into(), project_ids: vec![p1.id.clone()], sequential: false }).is_err());
+        assert!(s.add_stack(StackDraft { name: "empty".into(), project_ids: vec![], sequential: false }).is_err());
 
         // Deduplicates and filters unknown ids
         let st = s
             .add_stack(StackDraft {
                 name: " Fullstack ".into(),
                 project_ids: vec![p1.id.clone(), "unknown".into(), p1.id.clone(), p2.id.clone()],
+                sequential: true,
             })
             .unwrap();
         assert_eq!(st.name, "Fullstack");
         assert_eq!(st.project_ids, vec![p1.id.clone(), p2.id.clone()]);
+        assert!(st.sequential);
 
         // Update persists across reload
         let updated = s
@@ -348,11 +356,15 @@ mod tests {
                 id: st.id.clone(),
                 name: "Dev Stack".into(),
                 project_ids: vec![p2.id.clone(), p1.id.clone()],
+                sequential: false,
             })
             .unwrap();
         assert_eq!(updated.name, "Dev Stack");
+        assert!(!updated.sequential);
         let reloaded = ConfigStore::load(file.clone()).unwrap();
-        assert_eq!(reloaded.get_stack(&st.id).unwrap().project_ids, vec![p2.id.clone(), p1.id.clone()]);
+        let loaded_stack = reloaded.get_stack(&st.id).unwrap();
+        assert_eq!(loaded_stack.project_ids, vec![p2.id.clone(), p1.id.clone()]);
+        assert!(!loaded_stack.sequential);
 
         // Deleting a project automatically cleans its id from all stacks
         reloaded.delete(&p1.id).unwrap();
@@ -396,5 +408,39 @@ mod tests {
         s.update(p).unwrap();
         let reloaded = ConfigStore::load(file).unwrap();
         assert!(reloaded.get("p1").unwrap().lan_access);
+    }
+
+    #[test]
+    fn stack_sequential_defaults_false_for_legacy_config() {
+        let dir = tmp_dir("stack-seq-compat");
+        let file = dir.join("config.json");
+        let legacy = serde_json::json!({
+            "version": 1,
+            "settings": {},
+            "projects": [{
+                "id": "p1",
+                "name": "api",
+                "path": dir.to_string_lossy(),
+                "kind": "static",
+                "command": null,
+                "port": 8082,
+                "createdAt": 1
+            }],
+            "stacks": [{
+                "id": "s1",
+                "name": "Legacy Stack",
+                "projectIds": ["p1"]
+            }]
+        });
+        std::fs::write(&file, serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+
+        let s = ConfigStore::load(file.clone()).unwrap();
+        let mut st = s.get_stack("s1").unwrap();
+        assert!(!st.sequential);
+
+        st.sequential = true;
+        s.update_stack(st).unwrap();
+        let reloaded = ConfigStore::load(file).unwrap();
+        assert!(reloaded.get_stack("s1").unwrap().sequential);
     }
 }

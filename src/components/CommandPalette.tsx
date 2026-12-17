@@ -260,7 +260,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     onClose();
     if (item.reachable) {
       api.openInBrowser(`http://localhost:${item.project.port}`).catch((e) => s.toast(errorMessage(e), "error"));
-    } else if (item.status === "starting") {
+    } else if (item.status === "starting" || item.status === "no_http") {
       s.openConsole(item.project.id);
     } else {
       void s.startProject(item.project.id);
@@ -357,9 +357,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       : selectedItem?.kind === "project"
         ? selectedItem.reachable
           ? t("btnOpen")
-          : selectedItem.status === "starting"
-            ? t("tipConsole")
-            : t("btnStart")
+          : selectedItem.status === "no_http"
+            ? t("btnOpenLog")
+            : selectedItem.status === "starting"
+              ? t("tipConsole")
+              : t("btnStart")
         : t("cmdkHintRun");
 
   itemRefs.current.length = flatItems.length;

@@ -6,7 +6,7 @@ use crate::state::AppState;
 use serde::Serialize;
 use std::path::Path;
 use std::time::Duration;
-use tauri::State;
+use tauri::{Emitter, State};
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +59,7 @@ pub async fn stop_project(state: State<'_, AppState>, id: String) -> Result<()> 
 }
 
 #[tauri::command]
-pub async fn stop_all_projects(state: State<'_, AppState>) -> Result<()> {
+pub async fn stop_all_projects(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<()> {
     let rt = state.runtime.clone();
     let tn = state.tunnels.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -67,7 +67,11 @@ pub async fn stop_all_projects(state: State<'_, AppState>) -> Result<()> {
         rt.stop_all_blocking();
     })
     .await
-    .map_err(|e| AppError::msg(e.to_string()))
+    .map_err(|e| AppError::msg(e.to_string()))?;
+    let snap = state.runtime.snapshot(false).await;
+    let _ = app.emit("runtime://changed", &snap);
+    crate::tray::refresh(&app);
+    Ok(())
 }
 
 #[tauri::command]

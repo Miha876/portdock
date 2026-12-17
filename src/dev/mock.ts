@@ -15,7 +15,7 @@ const projects: Project[] = [
 ];
 
 const stacks: Stack[] = [
-  { id: "stack-1", name: "Fullstack", projectIds: ["a", "c"] },
+  { id: "stack-1", name: "Fullstack", projectIds: ["c", "a"], sequential: true },
 ];
 
 function fakeSite(bg: string, accent: string, title: string, subtitle: string, dark = false): ThumbInfo["path"] {
@@ -117,7 +117,12 @@ export function installMock() {
         case "list_projects": return projects;
         case "list_stacks": return stacks;
         case "add_stack": {
-          const s: Stack = { id: crypto.randomUUID(), name: String(a.draft?.name ?? "").trim(), projectIds: [...(a.draft?.projectIds ?? [])] };
+          const s: Stack = {
+            id: crypto.randomUUID(),
+            name: String(a.draft?.name ?? "").trim(),
+            projectIds: [...(a.draft?.projectIds ?? [])],
+            sequential: Boolean(a.draft?.sequential),
+          };
           stacks.push(s);
           return s;
         }
@@ -221,6 +226,8 @@ export function installMock() {
         case "refresh_thumbnail": return new Promise((res) => setTimeout(() => res({ ...(thumbs[a.id] ?? thumbs.a), id: a.id, ts: Date.now() }), 1200));
         case "import_radar_entry": { const e = radar.find((r) => r.port === a.port)!; const p = P(crypto.randomUUID(), e.title ?? "imported", "C:\\dev\\imported", "node", "npm start", e.port); projects.push(p); return p; }
         case "kill_port_process": radar = radar.filter((r) => r.pid !== a.pid); emit("radar://update", radar); return null;
+        case "check_cloudflared": return true;
+        case "check_ssh": return true;
         case "open_in_browser": case "open_folder": case "open_in_editor": case "open_in_terminal": return null;
         default: return null;
       }

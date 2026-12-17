@@ -146,8 +146,10 @@ pub fn run() {
             commands::env::read_project_env,
             commands::env::write_project_env,
             commands::tunnel::check_cloudflared,
+            commands::tunnel::check_ssh,
             commands::tunnel::get_tunnel,
             commands::tunnel::start_tunnel,
+            commands::tunnel::recheck_tunnel,
             commands::tunnel::stop_tunnel,
         ])
         .build(tauri::generate_context!())

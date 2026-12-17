@@ -25,7 +25,9 @@ function Thumb({
     ? { label: t("btnOpen"), icon: <ExternalLink size={14} />, primary: false, aria: `${t("btnOpen")} ${p.name}` }
     : status === "stopped"
       ? { label: t("btnStart"), icon: <Play size={13} fill="currentColor" />, primary: true, aria: `${t("btnStart")} ${p.name}` }
-      : { label: t("tipConsole"), icon: <Terminal size={14} />, primary: false, aria: t("openConsoleAria", { name: p.name }) };
+      : status === "no_http"
+        ? { label: t("btnOpenLog"), icon: <Terminal size={14} />, primary: true, aria: t("openConsoleAria", { name: p.name }) }
+        : { label: t("tipConsole"), icon: <Terminal size={14} />, primary: false, aria: t("openConsoleAria", { name: p.name }) };
 
   return (
     <button className="thumb" onClick={onAction} aria-label={cta.aria}>
@@ -151,6 +153,10 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
             </span>
           ) : status === "starting" ? (
             <span className="swap text-muted">{t("waitingForPort", { port: p.port })}</span>
+          ) : status === "no_http" ? (
+            <span className="swap truncate" style={{ color: "var(--accent-fg)" }} title={t("noHttpHint")}>
+              {t("noHttpHint")}
+            </span>
           ) : status === "error" ? (
             <span className="swap" style={{ color: "var(--err)" }}>{t("crashedHint")}</span>
           ) : (
@@ -164,6 +170,15 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
             <button className="btn btn-sm" disabled key="starting">
               <RotateCw size={13} className="spin" /> {t("btnStarting")}
             </button>
+          ) : status === "no_http" ? (
+            <div className="flex items-center gap-1.5" key="no-http">
+              <button className="btn btn-sm btn-primary swap" onClick={() => openConsole(p.id)}>
+                <Terminal size={12} /> {t("btnOpenLog")}
+              </button>
+              <button className="btn btn-sm swap" onClick={() => stopProject(p.id)}>
+                <Square size={12} fill="currentColor" /> {t("btnStop")}
+              </button>
+            </div>
           ) : active ? (
             <button className="btn btn-sm swap" key="stop" onClick={() => stopProject(p.id)}>
               <Square size={12} fill="currentColor" /> {t("btnStop")}

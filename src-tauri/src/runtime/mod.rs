@@ -17,12 +17,14 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::mpsc;
 
 const LOG_CAP: usize = 5000;
+const STARTUP_HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Status {
     Starting,
     Running,
+    NoHttp,
     Stopped,
     Error,
 }
@@ -70,6 +72,7 @@ pub struct Runtime {
     logs: Mutex<HashMap<String, VecDeque<LogLine>>>,
     log_tx: mpsc::UnboundedSender<LogLine>,
     gen: AtomicU64,
+    startup_timeout: Duration,
 }
 
 fn now_ms() -> u64 {
@@ -78,6 +81,14 @@ fn now_ms() -> u64 {
 
 impl Runtime {
     pub fn new(emitter: Emitter, sys: Arc<SharedSys>) -> Arc<Self> {
+        Self::with_startup_timeout(emitter, sys, STARTUP_HTTP_TIMEOUT)
+    }
+
+    pub fn with_startup_timeout(
+        emitter: Emitter,
+        sys: Arc<SharedSys>,
+        startup_timeout: Duration,
+    ) -> Arc<Self> {
         let (log_tx, mut rx) = mpsc::unbounded_channel::<LogLine>();
         let rt = Arc::new(Self {
             emitter,
@@ -86,6 +97,7 @@ impl Runtime {
             logs: Mutex::new(HashMap::new()),
             log_tx,
             gen: AtomicU64::new(0),
+            startup_timeout,
         });
         // Log batcher: store lines in per-project ring buffers and emit them in ~50 ms batches.
         let me = rt.clone();
@@ -205,19 +217,37 @@ impl Runtime {
 
         let me = self.clone();
         let (id, port) = (p.id.clone(), p.port);
+        let timeout = self.startup_timeout;
         tauri::async_runtime::spawn(async move {
-            for _ in 0..200 {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 if !me.is_gen(&id, gen) {
                     return;
                 }
-                if probe::probe("127.0.0.1", port).await.is_some() || probe::probe("[::1]", port).await.is_some() {
+                if probe::probe("127.0.0.1", port).await.is_some()
+                    || probe::probe("[::1]", port).await.is_some()
+                {
                     me.set_running(&id, gen);
                     return;
                 }
             }
-            if me.is_gen(&id, gen) {
-                me.log(&id, "system", format!("[portdock] port {port} did not answer over HTTP within 60 s"));
+            if !me.is_gen(&id, gen) {
+                return;
+            }
+            me.set_no_http(&id, gen, timeout);
+            // Keep checking quietly so slow servers still promote to Running if they come up later.
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                if !me.is_gen(&id, gen) {
+                    return;
+                }
+                if probe::probe("127.0.0.1", port).await.is_some()
+                    || probe::probe("[::1]", port).await.is_some()
+                {
+                    me.set_running(&id, gen);
+                    return;
+                }
             }
         });
         Ok(())
@@ -243,6 +273,26 @@ impl Runtime {
 
     fn is_gen(&self, id: &str, gen: u64) -> bool {
         self.entries.lock().unwrap().get(id).map(|e| e.gen == gen).unwrap_or(false)
+    }
+
+    fn set_no_http(&self, id: &str, gen: u64, timeout: Duration) {
+        let (pid, port) = {
+            let mut g = self.entries.lock().unwrap();
+            let Some(e) = g.get_mut(id).filter(|e| e.gen == gen && e.status == Status::Starting) else {
+                return;
+            };
+            e.status = Status::NoHttp;
+            (e.pid, e.port)
+        };
+        self.log(
+            id,
+            "system",
+            format!(
+                "[portdock] process is running, but port {port} did not answer over HTTP within {} s — check logs",
+                timeout.as_secs().max(1)
+            ),
+        );
+        self.emit_status(id, Status::NoHttp, pid, port);
     }
 
     fn set_running(&self, id: &str, gen: u64) {
@@ -341,19 +391,27 @@ impl Runtime {
         });
     }
 
-    /// Synchronous shutdown for app exit: kill every process tree and stop static servers.
+    /// Synchronous shutdown for app exit or Stop All: kill every process tree, stop static servers,
+    /// and notify the frontend so cards transition to Stopped immediately.
     pub fn stop_all_blocking(&self) {
-        let drained: Vec<Entry> = self.entries.lock().unwrap().drain().map(|(_, e)| e).collect();
-        for e in drained {
+        let drained: Vec<(String, Entry)> = self.entries.lock().unwrap().drain().collect();
+        for (id, e) in drained {
             match e.kind {
-                Kind::Static(h) => h.abort(),
+                Kind::Static(h) => {
+                    h.abort();
+                    self.log(&id, "system", "[portdock] static server stopped");
+                }
                 Kind::Process => {
                     if let Some(pid) = e.pid {
+                        self.log(&id, "system", format!("[portdock] stopping process tree (pid {pid})"));
                         let _ = platform::kill_tree(pid);
                     }
                 }
             }
+            self.emit_status(&id, Status::Stopped, None, e.port);
         }
+        let empty: Vec<RuntimeInfo> = Vec::new();
+        emit(&self.emitter, "runtime://changed", &empty);
     }
 }
 
@@ -484,7 +542,7 @@ mod tests {
 
     #[tokio::test]
     async fn stop_all_blocking_kills_everything() {
-        let (rt, _) = make();
+        let (rt, events) = make();
         let dir = tmp(&[("server.js", SERVER_JS)]);
         let port = free_port();
         let p = project(&dir, ProjectKind::Node, Some("node server.js"), port);
@@ -492,6 +550,44 @@ mod tests {
         assert!(wait_for(|| !port_is_free(port), 20).await);
         rt.stop_all_blocking();
         assert!(wait_for(|| port_is_free(port), 5).await);
+        let evs = events.lock().unwrap();
+        assert!(
+            evs.iter().any(|(n, v)| n == "runtime://status" && v["id"] == p.id && v["status"] == "stopped"),
+            "stop_all_blocking must emit runtime://status stopped"
+        );
+        assert!(
+            evs.iter().any(|(n, v)| n == "runtime://changed" && v.as_array().map(|a| a.is_empty()).unwrap_or(false)),
+            "stop_all_blocking must emit runtime://changed snapshot"
+        );
+    }
+
+    #[tokio::test]
+    async fn unresponsive_process_transitions_to_no_http() {
+        let ev: Events = Arc::new(Mutex::new(vec![]));
+        let e2 = ev.clone();
+        let rt = Runtime::with_startup_timeout(
+            Arc::new(move |n, v| e2.lock().unwrap().push((n.to_string(), v))),
+            Arc::new(SharedSys::new()),
+            Duration::from_millis(700),
+        );
+        let dir = tmp(&[("idle.js", "setInterval(() => {}, 1000);")]);
+        let port = free_port();
+        let p = project(&dir, ProjectKind::Node, Some("node idle.js"), port);
+        rt.start(&p).await.unwrap();
+
+        assert!(
+            wait_for(|| rt.snapshot_status(&p.id) == Some(Status::NoHttp), 5).await,
+            "unresponsive process should transition from Starting to NoHttp"
+        );
+        assert!(
+            ev.lock()
+                .unwrap()
+                .iter()
+                .any(|(n, v)| n == "runtime://status" && v["id"] == p.id && v["status"] == "no_http"),
+            "runtime://status should emit no_http"
+        );
+        rt.stop(&p.id).await.unwrap();
+        assert!(!rt.is_active(&p.id));
     }
 
     impl Runtime {

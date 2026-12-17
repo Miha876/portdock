@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
-  AppInfo, EnvFileData, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDetection, StackDraft, ThumbInfo, TunnelInfo,
+  AppInfo, EnvFileData, LogLine, Project, ProjectDraft, RadarEntry, RadarMode, RuntimeInfo, Settings, Stack, StackDetection, StackDraft, ThumbInfo, TunnelInfo, TunnelProvider,
 } from "./types";
 
 export const api = {
@@ -48,8 +48,11 @@ export const api = {
   readProjectEnv: (id: string) => invoke<EnvFileData>("read_project_env", { id }),
   writeProjectEnv: (id: string, content: string) => invoke<EnvFileData>("write_project_env", { id, content }),
   checkCloudflared: () => invoke<boolean>("check_cloudflared"),
+  checkSsh: () => invoke<boolean>("check_ssh"),
   getTunnel: (projectId: string) => invoke<TunnelInfo | null>("get_tunnel", { projectId }),
-  startTunnel: (projectId: string) => invoke<TunnelInfo>("start_tunnel", { projectId }),
+  startTunnel: (projectId: string, provider?: TunnelProvider) =>
+    invoke<TunnelInfo>("start_tunnel", { projectId, provider }),
+  recheckTunnel: (projectId: string) => invoke<TunnelInfo | null>("recheck_tunnel", { projectId }),
   stopTunnel: (projectId: string) => invoke<void>("stop_tunnel", { projectId }),
 };
 
