@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.1]
+
+- Introduced light and dark Glass layouts, grid and list modes, active and pinned filters, quick theme switching and console shortcuts.
+- Added directory discovery, portdock.json import, Git and environment diagnostics, combined log filtering and export, loopback domains and PowerShell control.
+- Added process, TCP, HTTP and custom path checks with stop, continue or rollback policies.
+- Restricted embedded static file serving, revalidated external process owners and corrected failed tunnel response handling.
+- Restored loopback by default for static hosting with explicit LAN opt-in. The beta includes previous stack, tunnel, tray, environment editor and command palette changes.
+
 ## [0.4.1]
 
 ### Fixed

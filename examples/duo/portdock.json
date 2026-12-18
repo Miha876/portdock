@@ -1,0 +1,20 @@
+{
+  "name": "Duo",
+  "services": [
+    {
+      "name": "Catalog",
+      "cwd": "catalog",
+      "port": 18731,
+      "healthcheck": "/index.html"
+    },
+    {
+      "name": "Shop",
+      "cwd": "shop",
+      "port": 18732,
+      "dependsOn": [
+        "Catalog"
+      ],
+      "healthcheck": "http"
+    }
+  ]
+}
