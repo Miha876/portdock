@@ -566,7 +566,7 @@ mod tests {
         std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
     }
 
-    const SERVER_JS: &str = "const http=require('http');http.createServer((q,s)=>s.end('<title>Node OK</title>')).listen(process.env.PORT,()=>console.log('listening on '+process.env.PORT));";
+    const SERVER_JS: &str = "const http=require('http');http.createServer((q,s)=>s.end('<title>Node OK</title>')).listen(process.env.PORT,'127.0.0.1',()=>console.log('listening on '+process.env.PORT));";
 
     #[tokio::test]
     async fn static_server_serves_and_releases_port() {
