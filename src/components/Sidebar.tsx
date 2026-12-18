@@ -6,14 +6,13 @@ import { isActive, useStore, type View } from "../store";
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" stroke="var(--accent)" strokeWidth="2.4" />
-      <rect x="8.5" y="8.5" width="7" height="7" rx="1.6" fill="var(--accent)" />
+      <path fill="var(--accent-fg)" fillRule="evenodd" d="M1 2h15l7 7v4l-6 6h-6v-5h4l3-3-4-4H6v15H1zm7 7h6l2 2-2 2H8z"/>
     </svg>
   );
 }
 
 export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
-  const { t } = useT();
+  const { t, lang, statusLabel } = useT();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const openSettingsAt = useStore((s) => s.openSettingsAt);
@@ -28,6 +27,10 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
     ).length;
     return active + external;
   });
+  const projects = useStore(s => s.projects);
+  const runtime = useStore(s => s.runtime);
+  const openConsole = useStore(s => s.openConsole);
+  const live = projects.filter(p => isActive(runtime[p.id]?.status));
   const interval = useStore((s) => s.settings.radarIntervalSecs);
   const appInfo = useStore((s) => s.appInfo);
   const update = useStore((s) => s.update);
@@ -87,6 +90,14 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
           );
         })}
       </div>
+      {live.length > 0 && <section className="dock-live">
+        <h2>{lang === "ru" ? "Консоли" : "Consoles"} <span>{live.length}</span></h2>
+        {live.map(p => <button key={p.id} onClick={() => openConsole(p.id)}
+          title={p.name + " · " + statusLabel(runtime[p.id].status)}>
+          <span className={"dot dot-" + runtime[p.id].status} />
+          <span className="truncate">{p.name}</span><code>:{p.port}</code>
+        </button>)}
+      </section>}
       <div className="mt-auto grid gap-1 px-2 pt-3 text-[12px] text-muted">
         {showUpdateBadge && update.version && (
           <button

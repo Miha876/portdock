@@ -106,7 +106,7 @@ export function installMock() {
   let settings = {
     radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
     browserPath: null as string | null, theme: "dark" as "system" | "dark" | "light",
-    language: "en" as "system" | "ru" | "en", startMinimized: false, launchAtStartup: false,
+    language: "system" as "system" | "ru" | "en", startMinimized: false, launchAtStartup: false,
     autoCheckUpdates: true,
   };
 
@@ -164,7 +164,7 @@ export function installMock() {
         }
         case "get_settings": return settings;
         case "set_settings": settings = a.settings; return settings;
-        case "get_app_info": return { version: "0.2.0", gitHash: "0664910", buildDate: "2026-12-05", os: "Windows 11 (26100)" };
+        case "get_app_info": return { version: "1.0-preview", gitHash: "DEMO", buildDate: "2026-12-05", os: "Windows 11 (26100)" };
         case "get_lan_ip": return "192.168.1.42";
         case "list_runtime": return Object.values(runtime);
         case "get_radar": case "scan_ports_now": return radar;

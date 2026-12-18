@@ -645,3 +645,108 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
   .dot-running::after { display: none; }
   .thumb-scan { display: none; }
 }
+
+/* PortDock 1.0 / local console */
+:root,:root[data-theme=dark]{
+ --bg:#101112;--panel:#151617;--raised:#1b1c1e;--hover:#232527;
+ --line:#2c2e30;--line-strong:#484b4f;--text:#f4f4f1;--muted:#b4b6b9;--faint:#94989e;
+ --accent:#d1fa53;--accent-hover:#dfff89;--accent-fg:#d1fa53;--accent-ink:#131607;--accent-soft:#cafa4617;
+ --ok:#85dfa3;--ext:#70c9ff;--err:#ff887a
+}
+:root[data-theme=light]{
+ --bg:#f4f5f2;--panel:#ecede9;--raised:white;--hover:#e6e9e1;--line:#d6d9d2;--line-strong:#b5bbaf;
+ --accent:#c6f14b;--accent-hover:#b8e63b;--accent-fg:#456400;--accent-ink:#141808;--accent-soft:#a8d52c25
+}
+:root{--shadow-card:none;--shadow-lift:none}
+.shell{grid-template-columns:222px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.sidebar{padding:21px 14px 14px;min-height:0;overflow:auto;background:var(--panel)}
+.sidebar>div:first-child{padding-bottom:26px;gap:11px}
+.sidebar>div:first-child span{font-size:20px;letter-spacing:-.7px}
+.sidebar-cmdk,.nav-item,.nav-pill,.btn,.icon-btn,.input,.seg,.settings-card,.stack-pill,.popover,.cmdk-dialog,.modal,.card,.switch:focus-visible{border-radius:5px}
+.sidebar-cmdk{background:var(--bg);margin-bottom:20px;height:34px}
+.nav-item{height:38px;gap:12px;font-weight:550}
+.nav-pill{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent-fg)}
+.nav-item[aria-current=page]{color:var(--accent-fg)}
+.dock-live{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.dock-live h2,.stacks-head{font:600 10px 'JetBrains Mono',Consolas,monospace;text-transform:uppercase;letter-spacing:1.55px;color:var(--faint)}
+.dock-live h2{display:flex;justify-content:space-between;margin:0 10px 10px}
+.dock-live button{display:flex;align-items:center;width:100%;padding:8px 9px;gap:9px;font-size:12px;border-radius:4px;cursor:pointer}
+.dock-live button:hover,.dock-bar button:hover{background:var(--hover);color:var(--text)}
+.dock-live code{margin-left:auto;font-size:11px;color:var(--muted)}
+.sidebar>div:last-child{border-top:1px solid var(--line)}
+.page-head{padding:25px 28px 20px;gap:9px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.page-head h1{font-size:26px;font-weight:700;letter-spacing:-.9px;line-height:1.15}
+.page-scroll{padding:20px 28px 32px}
+.stacks-section{margin:0 0 18px}
+.stacks-head{margin-bottom:12px}
+.stack-pill{background:var(--panel);border-left:3px solid var(--accent-fg);padding:11px 14px}
+.dock-bar{display:flex;align-items:center;gap:5px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.dock-bar button{height:32px;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;padding:0 10px;border-radius:4px}
+.dock-bar button[aria-pressed=true]{color:var(--text);background:var(--hover)}
+.dock-bar button[aria-pressed=true] :is(code,svg){color:var(--accent-fg)}
+.dock-bar code{font-size:11px;color:var(--faint)}
+.card-grid{gap:14px;container-type:inline-size}
+.card{background:var(--panel);min-width:0}
+.card:hover,.card:focus-within{transform:none;background:var(--raised)}
+.thumb{border-radius:4px 4px 0 0}
+.pill,.chip,kbd,.thumb-cta{border-radius:4px}
+.dock-port{display:none}
+.card-name{font-size:15px;letter-spacing:-.2px}
+.card-foot{padding:9px 12px;border-top:1px solid var(--line)}
+.card-body{padding-bottom:13px;min-width:0}
+.card[data-status=error],.card[data-status=no_http]{border-color:var(--err)}
+.dock-rows{grid-template-columns:minmax(0,1fr);gap:8px}
+@container (min-width: 680px){
+ .dock-rows .card{display:grid;grid-template-columns:112px minmax(120px,1fr) 136px 320px;align-items:center;gap:18px;padding:13px 15px}
+ .dock-rows .thumb{border-radius:3px;border:1px solid var(--line)}
+ .dock-rows .thumb-overlay{display:none}
+ .dock-rows .card-body,.dock-rows .card-foot{padding:0;border:0}
+ .dock-rows .card-foot{gap:12px;justify-content:flex-end;flex-wrap:wrap}
+ .dock-rows .stats{overflow:hidden;white-space:nowrap;margin-top:5px}
+ .dock-rows .card-body>div:first-child{justify-content:flex-start}
+ .dock-rows .card-name{flex:0 1 auto}
+ .dock-rows .dock-port{display:grid;gap:4px;border-left:1px solid var(--line);padding-left:16px}
+ .dock-port code{font:600 16px 'JetBrains Mono',Consolas,monospace}
+ .dock-port span{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px;line-height:1.2}
+ .dock-rows .thumb-cta{font-size:10px;padding:4px}
+}
+@container (min-width:680px) and (max-width:960px){
+ .dock-rows .card{grid-template-columns:85px minmax(0,1fr) 112px 246px;gap:10px;padding:12px}
+ .dock-rows .card-foot{flex-direction:column;gap:3px}
+ .dock-rows .dock-port{padding-left:10px}
+}
+.tr{min-height:43px}
+.th{font:600 11px 'JetBrains Mono',Consolas,monospace;text-transform:uppercase;letter-spacing:.6px}
+.table{border-radius:5px;overflow-x:auto}
+.table .tr{min-width:860px}
+.drawer,.panel,.modal,.cmdk-dialog{background:var(--panel)}
+.log{background:var(--bg)}
+.settings-card{background:var(--panel);box-shadow:none}
+@media(max-width:1190px){
+ .dock-head>div:first-child{width:100%}
+ .dock-head>span.flex-1{display:none}
+ .dock-head>label{flex:1}
+ .dock-head>label .input{width:100%!important}
+ .dock-head kbd{display:none}
+ .page-head,.page-scroll{padding-inline:18px}
+ .shell{grid-template-columns:192px minmax(0,1fr)}
+}
+@media(max-width:900px){
+ .sidebar{padding-inline:8px}
+ .shell{grid-template-columns:170px minmax(0,1fr)}
+ .dock-head>label{min-width:140px}
+ .dock-bar button{font-size:12px;padding:0 6px}
+}
+
+.dock-rows .card-foot-primary>div{flex-wrap:wrap}
+.dock-rows .card-body>div:first-child{gap:10px}
+.dock-rows .card-name{padding-right:2px}
+@container (max-width:679px){
+ .dock-rows .card{display:grid;grid-template-columns:95px minmax(0,1fr);align-items:center;padding:10px;gap:12px}
+ .dock-rows .thumb{border-radius:3px}
+ .dock-rows .thumb-overlay{display:none}
+ .dock-rows .card-body{padding:0}
+ .dock-rows .card-foot{grid-column:1/-1;padding:8px 0 0;flex-wrap:wrap}
+ .dock-rows .dock-port{display:flex;align-items:center;gap:9px;grid-column:1/-1}
+ .dock-rows .dock-port span{display:flex;align-items:center;gap:6px;color:var(--muted)}
+}

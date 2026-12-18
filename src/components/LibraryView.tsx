@@ -1,4 +1,4 @@
-import { Check, Layers, Pencil, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
+import { List, LayoutGrid, Check, Layers, Pencil, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectKind, Stack } from "../lib/types";
@@ -240,6 +240,10 @@ export function LibraryView() {
   const openPanel = useStore((s) => s.openPanel);
   const consoleOpen = useStore((s) => s.consoleId !== null);
   const consoleHeight = useStore((s) => s.consoleHeight);
+  const { lang } = useT();
+  const ru = lang === "ru";
+  const [rows, setRows] = useState(() => localStorage.getItem("pd.layout") !== "tiles");
+  const [scope, setScope] = useState<"all" | "active" | "pinned">("all");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<ProjectKind | null>(null);
   const [stackModal, setStackModal] = useState<{ stack?: Stack | null } | null>(null);
@@ -254,6 +258,8 @@ export function LibraryView() {
     const needle = q.trim().toLowerCase();
     const filtered = projects.filter(
       (p) =>
+        (scope === "all" || (scope === "pinned" ? p.pinned :
+          isActive(runtime[p.id]?.status) || radar.some(r => r.port === p.port && r.managedBy === null))) &&
         (!kind || p.kind === kind) &&
         (!needle ||
           p.name.toLowerCase().includes(needle) ||
@@ -262,11 +268,11 @@ export function LibraryView() {
     );
     // stable partition: pinned first, original order otherwise
     return [...filtered.filter((p) => p.pinned), ...filtered.filter((p) => !p.pinned)];
-  }, [projects, q, kind]);
+  }, [projects, q, kind, scope, runtime, radar]);
 
   return (
     <>
-      <header className="page-head">
+      <header className="page-head dock-head">
         <div>
           <h1>{t("libraryTitle")}</h1>
           <div className="mt-0.5 text-[12px] text-muted tnum">
@@ -329,10 +335,28 @@ export function LibraryView() {
                 </div>
               </section>
             )}
-            {list.length === 0 ? (
+            <div className="dock-bar">
+              {(["all", "active", "pinned"] as const).map((id, i) =>
+                <button key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>
+                  {(ru ? ["Все", "Активные", "Закреплены"] : ["All", "Active", "Pinned"])[i]}
+                  <code>{[projects.length, runningCount, projects.filter(p => p.pinned).length][i]}</code>
+                </button>)}
+              <span className="flex-1" />
+              {[List, LayoutGrid].map((Icon, i) =>
+                <button key={i} aria-pressed={rows === (i === 0)}
+                  aria-label={(ru ? ["Список", "Плитка"] : ["List", "Grid"])[i]}
+                  onClick={() => { setRows(i === 0); localStorage.setItem("pd.layout", i === 0 ? "rows" : "tiles"); }}>
+                  <Icon size={16} />
+                </button>)}
+            </div>
+            {list.length === 0 && !q && !kind ? (
+              <p className="mt-10 text-center text-muted">{scope === "active"
+                ? (ru ? "Нет запущенных проектов" : "No active projects")
+                : (ru ? "Нет закреплённых проектов" : "No pinned projects")}</p>
+            ) : list.length === 0 ? (
               <p className="mt-10 text-center text-muted">{t("noMatchFilter", { q: q.trim() || (kind ? kindLabel(kind) : "") })}</p>
             ) : (
-              <div className="card-grid">
+              <div className={rows ? "card-grid dock-rows" : "card-grid"}>
                 <AnimatePresence mode="popLayout">
                   {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
                 </AnimatePresence>

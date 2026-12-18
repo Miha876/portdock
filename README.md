@@ -8,11 +8,12 @@
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8D8.svg)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584.svg)](https://www.rust-lang.org/)
 [![Installer Size](https://img.shields.io/badge/Windows%20installer-2.4%20MB-4cc38a.svg)](#installation)
-[![Built with Antigravity](https://img.shields.io/badge/Built%20with-Google%20Antigravity-4285F4.svg)](https://antigravity.google/)
 
 ![PortDock demo](docs/demo.gif)
 
 ---
+
+The upcoming 1.0 interface is designed by waspel.py with assistance from ChatGPT (OpenAI). PortDock itself runs locally and requires no AI service.
 
 ## Why PortDock?
 
