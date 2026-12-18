@@ -1,12 +1,16 @@
 import { ImportProjects, StackLogs } from "./Workspace";
 import { List, LayoutGrid, Check, Layers, Pencil, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectKind, Stack } from "../lib/types";
 import { useT } from "../lib/i18n";
 import { isActive, useStore } from "../store";
 import { ProjectCard } from "./ProjectCard";
 import { StackModal } from "./StackModal";
+
+const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const CARD_STAGGER_S = 0.035;
+const CARD_STAGGER_CAP = 10;
 
 function EmptyLibrary() {
   const { t } = useT();
@@ -233,7 +237,7 @@ function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void
   );
 }
 
-export function LibraryView() {
+export function LibraryView({ introRevealed = true }: { introRevealed?: boolean }) {
   const { t, kindLabel } = useT();
   const projects = useStore((s) => s.projects);
   const stacks = useStore((s) => s.stacks);
@@ -249,6 +253,14 @@ export function LibraryView() {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<ProjectKind | null>(null);
   const [stackModal, setStackModal] = useState<{ stack?: Stack | null } | null>(null);
+  const [staggerOnStart] = useState(() => !introRevealed);
+  const [initialCascadeDone, setInitialCascadeDone] = useState(() => introRevealed);
+
+  useEffect(() => {
+    if (!introRevealed || initialCascadeDone) return;
+    const timer = window.setTimeout(() => setInitialCascadeDone(true), 680);
+    return () => window.clearTimeout(timer);
+  }, [introRevealed, initialCascadeDone]);
 
   const runningCount = projects.filter(
     (p) =>
@@ -274,7 +286,12 @@ export function LibraryView() {
 
   return (
     <>
-      <header className="page-head dock-head">
+      <motion.header
+        className="page-head dock-head"
+        initial={staggerOnStart ? { opacity: 0, y: 8 } : false}
+        animate={introRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+        transition={{ duration: 0.32, delay: staggerOnStart && introRevealed ? 0.02 : 0, ease: EASE_OUT }}
+      >
         <div>
           <h1>{t("libraryTitle")}</h1>
           <div className="mt-0.5 text-[12px] text-muted tnum">
@@ -314,14 +331,27 @@ export function LibraryView() {
         <ImportProjects/><button className="btn btn-primary btn-lg" onClick={() => openPanel({ mode: "add" })}>
           <Plus size={15} strokeWidth={2.2} /> {t("addProject")} <kbd>Ctrl N</kbd>
         </button>
-      </header>
+      </motion.header>
       <div className="page-scroll" style={{ paddingBottom: consoleOpen ? consoleHeight + 24 : 28 }}>
         {projects.length === 0 ? (
-          <EmptyLibrary />
+          <motion.div
+            className="h-full"
+            initial={staggerOnStart ? { opacity: 0, y: 8 } : false}
+            animate={introRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+            transition={{ duration: 0.34, delay: staggerOnStart && introRevealed ? 0.07 : 0, ease: EASE_OUT }}
+          >
+            <EmptyLibrary />
+          </motion.div>
         ) : (
           <>
             {stacks.length > 0 && (
-              <section className="stacks-section" aria-label={t("stacksSectionTitle")}>
+              <motion.section
+                className="stacks-section"
+                aria-label={t("stacksSectionTitle")}
+                initial={staggerOnStart ? { opacity: 0, y: 8 } : false}
+                animate={introRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+                transition={{ duration: 0.3, delay: staggerOnStart && introRevealed ? 0.05 : 0, ease: EASE_OUT }}
+              >
                 <div className="stacks-head sr-only">
                   <Layers size={13} aria-hidden="true" />
                   <span>{t("stacksSectionTitle")}</span>
@@ -335,9 +365,14 @@ export function LibraryView() {
                     />
                   ))}
                 </div>
-              </section>
+              </motion.section>
             )}
-            <div className="dock-bar">
+            <motion.div
+              className="dock-bar"
+              initial={staggerOnStart ? { opacity: 0, y: 8 } : false}
+              animate={introRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+              transition={{ duration: 0.3, delay: staggerOnStart && introRevealed ? 0.065 : 0, ease: EASE_OUT }}
+            >
               {(["all", "active", "pinned"] as const).map((id, i) =>
                 <button key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>
                   {(ru ? ["Все", "Активные", "Закреплены"] : ["All", "Active", "Pinned"])[i]}
@@ -350,7 +385,7 @@ export function LibraryView() {
                   onClick={() => { setRows(i === 0); localStorage.setItem("pd.layout", i === 0 ? "rows" : "tiles"); }}>
                   <Icon size={16} />
                 </button>)}
-            </div>
+            </motion.div>
             {list.length === 0 && !q && !kind ? (
               <p className="mt-10 text-center text-muted">{scope === "active"
                 ? (ru ? "Нет запущенных проектов" : "No active projects")
@@ -360,7 +395,26 @@ export function LibraryView() {
             ) : (
               <div className={rows ? "card-grid dock-rows" : "card-grid"}>
                 <AnimatePresence mode="popLayout">
-                  {list.map((p, i) => <ProjectCard key={p.id} p={p} index={i} />)}
+                  {list.map((p, i) => (
+                    <motion.div
+                      key={p.id}
+                      layout
+                      className="card-slot"
+                      initial={!initialCascadeDone ? { opacity: 0, y: 8 } : false}
+                      animate={introRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+                      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.16, ease: EASE_OUT } }}
+                      transition={{
+                        duration: 0.32,
+                        delay:
+                          !initialCascadeDone && introRevealed
+                            ? 0.08 + Math.min(i, CARD_STAGGER_CAP) * CARD_STAGGER_S
+                            : 0,
+                        ease: EASE_OUT,
+                      }}
+                    >
+                      <ProjectCard p={p} index={i} />
+                    </motion.div>
+                  ))}
                 </AnimatePresence>
               </div>
             )}

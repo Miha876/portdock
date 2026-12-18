@@ -1,7 +1,8 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConsoleDrawer } from "./components/ConsoleDrawer";
+import { IntroSplash, prefersReducedMotion } from "./components/IntroSplash";
 import { LibraryView } from "./components/LibraryView";
 import { ProjectPanel } from "./components/ProjectPanel";
 import { RadarView } from "./components/RadarView";
@@ -33,6 +34,11 @@ export default function App() {
   useTheme(theme);
   const [dragging, setDragging] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [hadIntro] = useState<boolean>(() => !prefersReducedMotion());
+  const [introRevealed, setIntroRevealed] = useState<boolean>(() => !hadIntro);
+  const [introDone, setIntroDone] = useState<boolean>(() => !hadIntro);
+  const handleIntroReveal = useCallback(() => setIntroRevealed(true), []);
+  const handleIntroDone = useCallback(() => setIntroDone(true), []);
 
   useEffect(() => {
     const internals = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: unknown } }).__TAURI_INTERNALS__;
@@ -77,6 +83,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!introRevealed) return;
       if (document.querySelector("dialog[open]")) return;
       const s = useStore.getState();
       const mod = e.ctrlKey || e.metaKey;
@@ -99,38 +106,49 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen]);
+  }, [paletteOpen, introRevealed]);
 
-  if (!ready) return <div className="grid h-full place-items-center text-muted">{t("loading")}</div>;
+  const introAttr = hadIntro ? (introRevealed ? "reveal" : "hold") : undefined;
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="shell">
-        <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
-        <main className="main">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={view}
-              className="flex min-h-0 flex-1 flex-col"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {view === "library" && <LibraryView />}
-              {view === "radar" && <RadarView />}
-              {view === "settings" && <SettingsView />}
-            </motion.div>
-          </AnimatePresence>
-          <ConsoleDrawer />
-        </main>
-        <ProjectPanel />
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-        <Toasts />
-        {dragging && (
-          <div className="drop-overlay" role="status"><div>{t("dropOverlay")}</div></div>
-        )}
-      </div>
+      {ready ? (
+        <div className="shell" data-intro={introAttr}>
+          <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
+          <main className="main">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={view}
+                className="flex min-h-0 flex-1 flex-col"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {view === "library" && <LibraryView introRevealed={introRevealed} />}
+                {view === "radar" && <RadarView />}
+                {view === "settings" && <SettingsView />}
+              </motion.div>
+            </AnimatePresence>
+            <ConsoleDrawer />
+          </main>
+          <ProjectPanel />
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+          <Toasts />
+          {dragging && (
+            <div className="drop-overlay" role="status"><div>{t("dropOverlay")}</div></div>
+          )}
+        </div>
+      ) : (
+        <div className="grid h-full place-items-center text-muted">{t("loading")}</div>
+      )}
+      {!introDone && (
+        <IntroSplash
+          ready={ready}
+          onReveal={handleIntroReveal}
+          onDone={handleIntroDone}
+        />
+      )}
     </MotionConfig>
   );
 }
