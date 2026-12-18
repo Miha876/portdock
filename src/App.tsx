@@ -77,6 +77,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       const s = useStore.getState();
       const mod = e.ctrlKey || e.metaKey;
       if (mod && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {

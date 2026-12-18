@@ -6,6 +6,7 @@ use crate::thumbs::Thumbs;
 use std::sync::Arc;
 
 pub struct AppState {
+    pub proxy: crate::proxy::Proxy,
     pub store: Arc<ConfigStore>,
     pub radar: Arc<Radar>,
     pub runtime: Arc<Runtime>,

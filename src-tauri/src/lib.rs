@@ -1,9 +1,11 @@
+mod cli;
 mod commands;
 mod config;
 mod detect;
 mod error;
 mod events;
 mod platform;
+mod proxy;
 mod radar;
 mod runtime;
 mod state;
@@ -23,7 +25,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !cli::dispatch(app, &args) {
+                tray::show_main(app)
+            }
+        }))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let cache_dir = app.path().app_cache_dir()?;
@@ -63,8 +69,7 @@ pub fn run() {
                 }
             });
 
-            let start_minimized =
-                store.settings().start_minimized || std::env::args().any(|a| a == "--minimized");
+            let start_minimized = store.settings().start_minimized || std::env::args().any(|a| a == "--minimized");
 
             let sys = Arc::new(sys::SharedSys::new());
             let runtime = runtime::Runtime::new(emitter.clone(), sys.clone());
@@ -75,9 +80,17 @@ pub fn run() {
                 radar.set_mode(radar::RadarMode::Paused);
             }
             radar.spawn_loop(store.clone(), emitter);
-            app.manage(AppState { store: store.clone(), radar, runtime: runtime.clone(), thumbs, tunnels });
+            app.manage(AppState {
+                proxy: Default::default(),
+                store: store.clone(),
+                radar,
+                runtime: runtime.clone(),
+                thumbs,
+                tunnels,
+            });
 
             tray::build(app.handle())?;
+            cli::dispatch(app.handle(), &std::env::args().collect::<Vec<_>>());
 
             if let Some(w) = app.get_webview_window("main") {
                 let (h, w2, st) = (app.handle().clone(), w.clone(), store.clone());
@@ -105,6 +118,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            proxy::project_domain,
+            commands::workspace::discover_projects,
+            commands::workspace::import_plan,
+            commands::workspace::inspect_project,
+            commands::workspace::project_branch,
             commands::projects::list_projects,
             commands::projects::detect_project,
             commands::projects::node_command_for_script,

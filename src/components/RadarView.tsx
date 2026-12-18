@@ -55,7 +55,7 @@ export function RadarView() {
   };
   const doKill = async (e: RadarEntry) => {
     try {
-      await api.killPortProcess(e.port, e.pid);
+      await api.killPortProcess(e.port, e.pid,e.started);
       toast(t("toastStoppedProc", { proc: e.processName, port: e.port }));
       await rescan();
     } catch (err) {

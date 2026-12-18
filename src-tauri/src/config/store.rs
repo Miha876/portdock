@@ -30,7 +30,10 @@ impl ConfigStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
             Err(e) => return Err(e.into()),
         };
-        Ok(Self { path, cfg: Mutex::new(cfg) })
+        Ok(Self {
+            path,
+            cfg: Mutex::new(cfg),
+        })
     }
 
     fn write(path: &Path, cfg: &Config) -> Result<()> {
@@ -79,15 +82,20 @@ impl ConfigStore {
         if port == 0 {
             return Err(AppError::msg("Port must be between 1 and 65535"));
         }
-        if let Some(other) = cfg.projects.iter().find(|p| p.port == port && Some(p.id.as_str()) != id) {
-            return Err(AppError::msg(format!("Port {port} is already used by project '{}'", other.name)));
+        if let Some(other) = cfg
+            .projects
+            .iter()
+            .find(|p| p.port == port && Some(p.id.as_str()) != id)
+        {
+            return Err(AppError::msg(format!(
+                "Port {port} is already used by project '{}'",
+                other.name
+            )));
         }
         Ok(())
     }
 
-    pub fn add(&self, d: ProjectDraft) -> Result<Project> {
-        let mut g = self.cfg.lock().unwrap();
-        Self::validate(&g, None, &d.name, &d.path, d.port)?;
+    fn from_draft(d: ProjectDraft) -> Project {
         let p = Project {
             id: uuid::Uuid::new_v4().to_string(),
             name: d.name.trim().to_string(),
@@ -102,6 +110,48 @@ impl ConfigStore {
             lan_access: d.lan_access,
             created_at: now_ms(),
         };
+        p
+    }
+    /// Validate all ports and paths before committing a workspace in one file replacement.
+    pub fn import_batch(&self, draft: Vec<(ProjectDraft, String)>, name: Option<String>) -> Result<Option<Stack>> {
+        let mut current = self.cfg.lock().unwrap();
+        let mut next = current.clone();
+        let mut ids = Vec::new();
+        let mut checks = std::collections::BTreeMap::new();
+        for (mut d, check) in draft {
+            Self::validate(&next, None, &d.name, &d.path, d.port)?;
+            d.auto_start = false;
+            d.lan_access = false;
+            let p = Self::from_draft(d);
+            ids.push(p.id.clone());
+            checks.insert(p.id.clone(), check);
+            next.projects.push(p);
+        }
+        let stack = if let Some(name) = name {
+            if name.trim().is_empty() {
+                return Err(AppError::msg("Missing stack name"));
+            }
+            let st = Stack {
+                id: uuid::Uuid::new_v4().to_string(),
+                name,
+                project_ids: ids,
+                sequential: true,
+                checks,
+                failure: "rollback".into(),
+            };
+            next.stacks.push(st.clone());
+            Some(st)
+        } else {
+            None
+        };
+        Self::write(&self.path, &next)?;
+        *current = next;
+        Ok(stack)
+    }
+    pub fn add(&self, d: ProjectDraft) -> Result<Project> {
+        let mut g = self.cfg.lock().unwrap();
+        Self::validate(&g, None, &d.name, &d.path, d.port)?;
+        let p = Self::from_draft(d);
         g.projects.push(p.clone());
         Self::write(&self.path, &g)?;
         Ok(p)
@@ -116,7 +166,11 @@ impl ConfigStore {
             .find(|x| x.id == p.id)
             .ok_or_else(|| AppError::NotFound(format!("project {}", p.id)))?;
         let created = slot.created_at;
-        *slot = Project { created_at: created, command: p.command.filter(|c| !c.trim().is_empty()), ..p };
+        *slot = Project {
+            created_at: created,
+            command: p.command.filter(|c| !c.trim().is_empty()),
+            ..p
+        };
         let out = slot.clone();
         Self::write(&self.path, &g)?;
         Ok(out)
@@ -144,6 +198,7 @@ impl ConfigStore {
         }
         for stack in &mut g.stacks {
             stack.project_ids.retain(|pid| pid != id);
+            stack.checks.remove(id);
         }
         Self::write(&self.path, &g)
     }
@@ -186,6 +241,8 @@ impl ConfigStore {
             name,
             project_ids,
             sequential: d.sequential,
+            checks: d.checks,
+            failure: d.failure,
         };
         g.stacks.push(stack.clone());
         Self::write(&self.path, &g)?;
@@ -210,6 +267,8 @@ impl ConfigStore {
         slot.name = name;
         slot.project_ids = project_ids;
         slot.sequential = s.sequential;
+        slot.checks = s.checks;
+        slot.failure = s.failure;
         let out = slot.clone();
         Self::write(&self.path, &g)?;
         Ok(out)
@@ -335,14 +394,32 @@ mod tests {
         let p2 = s.add(draft(&dir, "api", 8000)).unwrap();
 
         // Rejects empty name or empty project list
-        assert!(s.add_stack(StackDraft { name: "  ".into(), project_ids: vec![p1.id.clone()], sequential: false }).is_err());
-        assert!(s.add_stack(StackDraft { name: "empty".into(), project_ids: vec![], sequential: false }).is_err());
+        assert!(s
+            .add_stack(StackDraft {
+                name: "  ".into(),
+                project_ids: vec![p1.id.clone()],
+                checks: Default::default(),
+                failure: String::new(),
+                sequential: false
+            })
+            .is_err());
+        assert!(s
+            .add_stack(StackDraft {
+                name: "empty".into(),
+                project_ids: vec![],
+                checks: Default::default(),
+                failure: String::new(),
+                sequential: false
+            })
+            .is_err());
 
         // Deduplicates and filters unknown ids
         let st = s
             .add_stack(StackDraft {
                 name: " Fullstack ".into(),
                 project_ids: vec![p1.id.clone(), "unknown".into(), p1.id.clone(), p2.id.clone()],
+                checks: Default::default(),
+                failure: String::new(),
                 sequential: true,
             })
             .unwrap();
@@ -356,6 +433,8 @@ mod tests {
                 id: st.id.clone(),
                 name: "Dev Stack".into(),
                 project_ids: vec![p2.id.clone(), p1.id.clone()],
+                checks: Default::default(),
+                failure: String::new(),
                 sequential: false,
             })
             .unwrap();

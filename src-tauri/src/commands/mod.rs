@@ -6,3 +6,4 @@ pub mod stacks;
 pub mod thumbs;
 pub mod tunnel;
 
+pub mod workspace;

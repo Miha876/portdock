@@ -2820,9 +2820,12 @@ dependencies = [
 
 [[package]]
 name = "portdock"
-version = "0.8.0"
+version = "1.0.0-beta.1"
 dependencies = [
  "axum",
+ "hyper",
+ "hyper-util",
+ "percent-encoding",
  "regex",
  "reqwest 0.12.28",
  "serde",

@@ -118,8 +118,9 @@ export function ConsoleDrawer() {
                 className="btn btn-sm btn-primary"
                 title={t("btnTakeoverTitle")}
                 onClick={() => {
+                  if (!external || !window.confirm(t("btnTakeoverTitle")+" · "+external.processName+" PID "+external.pid)) return;
                   toast(t("toastTakeoverStarted", { name: project.name, port: project.port }));
-                  takeoverProject(project.id);
+                  takeoverProject(project.id,external.pid,external.started);
                 }}
               >
                 <ArrowRightLeft size={12} /> {t("btnTakeover")}

@@ -6,6 +6,7 @@ import type {
 } from "./types";
 
 export const api = {
+  projectBranch:(id:string)=>invoke<string>('project_branch',{id}),
   listProjects: () => invoke<Project[]>("list_projects"),
   detectProject: (path: string) => invoke<StackDetection>("detect_project", { path }),
   nodeCommandForScript: (path: string, script: string) =>
@@ -27,13 +28,13 @@ export const api = {
   scanPortsNow: () => invoke<RadarEntry[]>("scan_ports_now"),
   getRadar: () => invoke<RadarEntry[]>("get_radar"),
   setRadarMode: (mode: RadarMode) => invoke<void>("set_radar_mode", { mode }),
-  killPortProcess: (port: number, pid: number) => invoke<void>("kill_port_process", { port, pid }),
+  killPortProcess: (port: number, pid: number, started:number) => invoke<void>("kill_port_process", { port, pid, started }),
   importRadarEntry: (port: number, pid: number) => invoke<Project>("import_radar_entry", { port, pid }),
   startProject: (id: string) => invoke<void>("start_project", { id }),
   stopProject: (id: string) => invoke<void>("stop_project", { id }),
   stopAllProjects: () => invoke<void>("stop_all_projects"),
   restartProject: (id: string) => invoke<void>("restart_project", { id }),
-  takeoverProject: (id: string) => invoke<void>("takeover_project", { id }),
+  takeoverProject: (id: string,pid:number,started:number) => invoke<void>("takeover_project", { id,pid,started }),
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
   getLanIp: () => invoke<string | null>("get_lan_ip"),
   listRuntime: () => invoke<RuntimeInfo[]>("list_runtime"),

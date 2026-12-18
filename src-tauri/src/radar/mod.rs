@@ -59,6 +59,8 @@ impl FromStr for RadarMode {
 pub struct RadarEntry {
     pub port: u16,
     pub pid: u32,
+    pub started: u64,
+    pub address: String,
     pub process_name: String,
     pub exe_path: Option<String>,
     pub cwd: Option<String>,
@@ -169,6 +171,8 @@ impl Radar {
             out.push(RadarEntry {
                 port: l.port,
                 pid: l.pid,
+                started: info.map_or(0, |i| i.started),
+                address: l.addr.clone(),
                 process_name,
                 exe_path: info.and_then(|i| i.exe.as_ref()).map(|p| p.to_string_lossy().into()),
                 cwd: info.and_then(|i| i.cwd.as_ref()).map(|p| p.to_string_lossy().into()),
@@ -183,13 +187,15 @@ impl Radar {
             });
         }
         // Prioritize PortDock-managed, then dev runtimes, then websites, then port number.
-        out.sort_by_key(|e| (
-            e.managed_by.is_none(),
-            !e.is_dev_runtime,
-            !e.is_web_project,
-            e.port,
-            e.pid,
-        ));
+        out.sort_by_key(|e| {
+            (
+                e.managed_by.is_none(),
+                !e.is_dev_runtime,
+                !e.is_web_project,
+                e.port,
+                e.pid,
+            )
+        });
         Ok(out)
     }
 
