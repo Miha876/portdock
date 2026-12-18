@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Download, LayoutGrid, LoaderCircle, Radar, Search, Settings } from "lucide-react";
+import { ArrowUpCircle, Download, Terminal, LayoutGrid, LoaderCircle, Radar, Search, Settings } from "lucide-react";
 import { motion } from "motion/react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore, type View } from "../store";
@@ -48,7 +48,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
   ];
 
   return (
-    <nav className="sidebar" aria-label="Main">
+    <><nav className="sidebar" aria-label="Main">
       <div className="flex items-center gap-2 px-2 pb-3 pt-1">
         <Logo />
         <span className="text-[15px] font-bold tracking-tight">PortDock</span>
@@ -90,15 +90,16 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
           );
         })}
       </div>
+      </nav><footer className="glass-footer">
       {live.length > 0 && <section className="dock-live">
-        <h2>{lang === "ru" ? "Консоли" : "Consoles"} <span>{live.length}</span></h2>
+        <h2><Terminal size={15}/>{lang === "ru" ? "Консоли" : "Consoles"} <span>{live.length}</span></h2>
         {live.map(p => <button key={p.id} onClick={() => openConsole(p.id)}
           title={p.name + " · " + statusLabel(runtime[p.id].status)}>
           <span className={"dot dot-" + runtime[p.id].status} />
           <span className="truncate">{p.name}</span><code>:{p.port}</code>
         </button>)}
       </section>}
-      <div className="mt-auto grid gap-1 px-2 pt-3 text-[12px] text-muted">
+      <div className="glass-meta">
         {showUpdateBadge && update.version && (
           <button
             type="button"
@@ -135,6 +136,6 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
           v{appInfo.version} · {appInfo.gitHash}
         </div>
       </div>
-    </nav>
+    </footer></>
   );
 }
