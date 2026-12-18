@@ -97,7 +97,7 @@ let radar: RadarEntry[] = [
 export function installMock() {
   let settings = {
     radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
-    browserPath: null as string | null, theme: "light" as "system" | "dark" | "light",
+    browserPath: null as string | null, theme: "dark" as "system" | "dark" | "light",
     language: "system" as "system" | "ru" | "en", startMinimized: false, launchAtStartup: false,
     autoCheckUpdates: true,
   };

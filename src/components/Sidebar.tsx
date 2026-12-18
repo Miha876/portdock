@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Download, Terminal, LayoutGrid, LoaderCircle, Radar, Search, Settings } from "lucide-react";
+import { Sun, Moon, ArrowUpCircle, Download, Terminal, LayoutGrid, LoaderCircle, Radar, Search, Settings } from "lucide-react";
 import { motion } from "motion/react";
 import { useT } from "../lib/i18n";
 import { isActive, useStore, type View } from "../store";
@@ -13,6 +13,8 @@ export function Logo({ size = 22 }: { size?: number }) {
 
 export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
   const { t, lang, statusLabel } = useT();
+  const settings = useStore(s => s.settings);
+  const save = useStore(s => s.saveSettings);
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const openSettingsAt = useStore((s) => s.openSettingsAt);
@@ -90,6 +92,13 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette?: () => void }) {
           );
         })}
       </div>
+      <button type="button" className="glass-theme icon-btn"
+        title={lang === "ru" ? "Сменить тему" : "Switch theme"}
+        aria-label={lang === "ru" ? "Сменить тему" : "Switch theme"}
+        onClick={() => void save({ ...settings, theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" })}>
+        <Sun size={17} className="glass-sun" />
+        <Moon size={17} className="glass-moon" />
+      </button>
       </nav><footer className="glass-footer">
       {live.length > 0 && <section className="dock-live">
         <h2><Terminal size={15}/>{lang === "ru" ? "Консоли" : "Consoles"} <span>{live.length}</span></h2>
