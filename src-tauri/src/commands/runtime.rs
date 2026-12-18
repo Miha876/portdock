@@ -80,32 +80,13 @@ pub async fn restart_project(state: State<'_, AppState>, id: String) -> Result<(
     state.runtime.restart(&p).await
 }
 
-/// Kill any external process listening on the project's port, wait until the port is free,
-/// then start the project under PortDock's supervision.
+/// Only terminate the owner selected by the user.
 #[tauri::command]
-pub async fn takeover_project(state: State<'_, AppState>, id: String) -> Result<()> {
+pub async fn takeover_project(state: State<'_, AppState>, id: String, pid: u32, started: u64) -> Result<()> {
     let p = project_of(&state, &id)?;
     let port = p.port;
-    let me = std::process::id();
-
-    let pids: Vec<u32> = tauri::async_runtime::spawn_blocking(platform::listeners)
-        .await
-        .map_err(|e| AppError::msg(e.to_string()))??
-        .into_iter()
-        .filter(|l| l.port == port && l.pid != 0 && l.pid != 4 && l.pid != me)
-        .map(|l| l.pid)
-        .collect();
-
-    if !pids.is_empty() {
-        tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-            for pid in pids {
-                platform::kill_tree(pid)?;
-            }
-            Ok(())
-        })
-        .await
-        .map_err(|e| AppError::msg(e.to_string()))??;
-
+    super::radar::stop_verified(&state, port, pid, started).await?;
+    {
         for _ in 0..40 {
             let still_busy = tauri::async_runtime::spawn_blocking(platform::listeners)
                 .await

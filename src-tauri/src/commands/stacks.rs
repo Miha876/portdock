@@ -1,6 +1,6 @@
 use crate::config::{Stack, StackDraft};
 use crate::error::{AppError, Result};
-use crate::radar::probe;
+
 use crate::runtime::Runtime;
 use crate::state::AppState;
 use std::time::{Duration, Instant};
@@ -20,34 +20,46 @@ async fn tcp_port_open(port: u16) -> bool {
     matches!(v6, Ok(Ok(_)))
 }
 
-/// Wait until a running project's port answers over HTTP (preferred) or accepts TCP connections,
-/// exiting early if the process stops or `timeout` elapses.
-pub async fn wait_until_port_ready(
-    runtime: &Runtime,
-    project_id: &str,
-    port: u16,
-    timeout: Duration,
-) -> bool {
+#[cfg(test)]
+async fn wait_until_port_ready(runtime: &Runtime, project_id: &str, port: u16, timeout: Duration) -> bool {
+    ready(runtime, project_id, port, "http", timeout).await
+}
+async fn ready(rt: &Runtime, id: &str, port: u16, check: &str, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
-    let mut tcp_open_streak: u8 = 0;
-
-    while Instant::now() < deadline {
-        if !runtime.is_active(project_id) {
-            return false;
-        }
-        if probe::probe("127.0.0.1", port).await.is_some()
-            || probe::probe("[::1]", port).await.is_some()
-        {
-            return true;
-        }
-        if tcp_port_open(port).await {
-            tcp_open_streak = tcp_open_streak.saturating_add(1);
-            // Allow non-HTTP TCP services (e.g. databases/proxies) once the port stays open.
-            if tcp_open_streak >= 3 {
-                return true;
+    let client = match reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_millis(900))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
+    while Instant::now() < deadline && rt.is_active(id) {
+        match check {
+            "process" => return true,
+            "tcp" => {
+                if tcp_port_open(port).await {
+                    return true;
+                }
             }
-        } else {
-            tcp_open_streak = 0;
+            _ => {
+                let path = if check == "http" || check.is_empty() {
+                    "/"
+                } else {
+                    check
+                };
+                if !path.starts_with('/') || path.starts_with("//") || path.contains('\\') {
+                    return false;
+                }
+                for host in ["127.0.0.1", "[::1]"] {
+                    if let Ok(resp) = client.get(format!("http://{host}:{port}{path}")).send().await {
+                        if resp.status().is_success() || (check == "http" && resp.status().is_redirection()) {
+                            return rt.is_active(id);
+                        }
+                    }
+                }
+            }
         }
         tokio::time::sleep(READY_POLL_INTERVAL).await;
     }
@@ -76,39 +88,46 @@ pub fn delete_stack(state: State<'_, AppState>, id: String) -> Result<()> {
 
 #[tauri::command]
 pub async fn start_stack(state: State<'_, AppState>, id: String) -> Result<()> {
-    let stack = state.store.get_stack(&id)?;
+    run_stack(&state, &id).await
+}
+pub async fn run_stack(state: &AppState, id: &str) -> Result<()> {
+    let stack = state.store.get_stack(id)?;
     let mut errors = Vec::new();
-    let projects: Vec<_> = stack
+    let mut launched: Vec<String> = Vec::new();
+    let projects = stack
         .project_ids
         .iter()
-        .filter_map(|pid| state.store.get(pid).ok())
-        .collect();
-
-    for (idx, project) in projects.iter().enumerate() {
-        let is_last = idx + 1 == projects.len();
-        let active_or_started = if state.runtime.is_active(&project.id) {
-            true
-        } else {
-            match state.runtime.start(project).await {
-                Ok(()) => true,
-                Err(e) => {
-                    errors.push(format!("{}: {e}", project.name));
-                    false
+        .map(|id| state.store.get(id))
+        .collect::<Result<Vec<_>>>()?;
+    for (i, p) in projects.iter().enumerate() {
+        let result = async {
+            if !state.runtime.is_active(&p.id) {
+                state.runtime.start(p).await?;
+                launched.push(p.id.clone());
+            }
+            if stack.sequential && (i + 1 < projects.len() || stack.checks.contains_key(&p.id)) {
+                let check = stack.checks.get(&p.id).map(String::as_str).unwrap_or("http");
+                if !ready(&state.runtime, &p.id, p.port, check, SEQUENTIAL_READY_TIMEOUT).await {
+                    return Err(AppError::msg(format!("Readiness failed ({check}, port {})", p.port)));
                 }
             }
-        };
-
-        if stack.sequential && !is_last && active_or_started {
-            let _ = wait_until_port_ready(
-                &state.runtime,
-                &project.id,
-                project.port,
-                SEQUENTIAL_READY_TIMEOUT,
-            )
-            .await;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = result {
+            errors.push(format!("{}: {e}", p.name));
+            if stack.sequential && stack.failure != "continue" {
+                if stack.failure == "rollback" {
+                    for id in launched.iter().rev() {
+                        if let Err(e) = state.runtime.stop(id).await {
+                            errors.push(e.to_string())
+                        }
+                    }
+                }
+                break;
+            }
         }
     }
-
     if errors.is_empty() {
         Ok(())
     } else {
@@ -120,7 +139,7 @@ pub async fn start_stack(state: State<'_, AppState>, id: String) -> Result<()> {
 pub async fn stop_stack(state: State<'_, AppState>, id: String) -> Result<()> {
     let stack = state.store.get_stack(&id)?;
     let mut errors = Vec::new();
-    for pid in &stack.project_ids {
+    for pid in stack.project_ids.iter().rev() {
         if !state.runtime.is_active(pid) {
             continue;
         }
@@ -184,6 +203,8 @@ mod tests {
         rt.start(&p).await.unwrap();
         let ok = wait_until_port_ready(&rt, &p.id, port, Duration::from_secs(5)).await;
         assert!(ok, "HTTP server should become ready");
+        assert!(!ready(&rt, &p.id, port, "/missing", Duration::from_millis(450)).await);
+        assert!(ready(&rt, &p.id, port, "tcp", Duration::from_secs(1)).await);
         rt.stop(&p.id).await.unwrap();
     }
 }

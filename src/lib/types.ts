@@ -28,6 +28,8 @@ export interface Stack {
   name: string;
   projectIds: string[];
   sequential: boolean;
+  checks?: Record<string,string>;
+  failure?: string;
 }
 
 export type StackDraft = Omit<Stack, "id">;
@@ -71,6 +73,8 @@ export interface LogLine {
 export interface RadarEntry {
   port: number;
   pid: number;
+  started: number;
+  address: string;
   processName: string;
   exePath: string | null;
   cwd: string | null;

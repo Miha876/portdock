@@ -101,6 +101,10 @@ pub struct Stack {
     pub project_ids: Vec<String>,
     #[serde(default)]
     pub sequential: bool,
+    #[serde(default)]
+    pub checks: BTreeMap<String, String>,
+    #[serde(default)]
+    pub failure: String,
 }
 
 /// Payload for creating a stack (no id yet).
@@ -112,6 +116,10 @@ pub struct StackDraft {
     pub project_ids: Vec<String>,
     #[serde(default)]
     pub sequential: bool,
+    #[serde(default)]
+    pub checks: BTreeMap<String, String>,
+    #[serde(default)]
+    pub failure: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -126,6 +134,11 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { version: CONFIG_VERSION, settings: Settings::default(), projects: vec![], stacks: vec![] }
+        Self {
+            version: CONFIG_VERSION,
+            settings: Settings::default(),
+            projects: vec![],
+            stacks: vec![],
+        }
     }
 }

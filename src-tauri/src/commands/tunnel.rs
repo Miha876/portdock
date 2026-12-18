@@ -133,15 +133,17 @@ impl TunnelManager {
             }
             TunnelProvider::Ssh => {
                 let bin = find_ssh().ok_or_else(|| {
-                    AppError::msg(
-                        "ssh client is not installed (OpenSSH Client is built into Windows 10/11)",
-                    )
+                    AppError::msg("ssh client is not installed (OpenSSH Client is built into Windows 10/11)")
                 })?;
                 let forward = format!("80:127.0.0.1:{port}");
                 let mut cmd = tokio::process::Command::new(&bin);
                 cmd.args([
                     "-o",
-                    "StrictHostKeyChecking=no",
+                    "StrictHostKeyChecking=accept-new",
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    "ForwardAgent=no",
                     "-o",
                     "ServerAliveInterval=30",
                     "-o",
@@ -156,9 +158,7 @@ impl TunnelManager {
             }
         };
 
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -375,10 +375,10 @@ pub async fn check_url_reachable_with_timeout(url: &str, timeout: Duration) -> (
         match client.get(url).timeout(remaining).send().await {
             Ok(resp) => {
                 let code = resp.status().as_u16();
-                if code != 530 {
+                if (200..300).contains(&code) {
                     return (true, None);
                 }
-                last_error = format!("HTTP {code} (tunnel origin unreachable)");
+                last_error = format!("HTTP {code} (application did not return 2xx)");
             }
             Err(err) => {
                 last_error = if err.is_timeout() {
@@ -423,9 +423,7 @@ fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(
             match rd.read_until(b'\n', &mut buf).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
-                    let line = String::from_utf8_lossy(&buf)
-                        .trim_end_matches(['\r', '\n'])
-                        .to_string();
+                    let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
                     if !sent {
                         if let Some(url) = extract_tunnel_url(provider, &line) {
                             let _ = url_tx.send(url);
@@ -460,18 +458,15 @@ pub fn extract_tunnel_url(provider: TunnelProvider, line: &str) -> Option<String
 /// Extract a `https://<slug>.trycloudflare.com` URL from a cloudflared log line.
 pub fn extract_trycloudflare_url(line: &str) -> Option<String> {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com").expect("valid regex")
-    });
+    let re = RE.get_or_init(|| Regex::new(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com").expect("valid regex"));
     re.find(line).map(|m| m.as_str().to_string())
 }
 
 /// Extract a `https://<slug>.lhr.life` URL from localhost.run SSH output.
 pub fn extract_lhr_url(line: &str) -> Option<String> {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.lhr\.life").expect("valid regex")
-    });
+    let re = RE
+        .get_or_init(|| Regex::new(r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.lhr\.life").expect("valid regex"));
     re.find(line).map(|m| m.as_str().to_string())
 }
 
@@ -534,11 +529,7 @@ pub fn find_cloudflared() -> Option<PathBuf> {
 
 /// Locate the system OpenSSH client binary (`ssh.exe` on Windows, `ssh` on Unix).
 pub fn find_ssh() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) {
-        &["ssh.exe", "ssh"]
-    } else {
-        &["ssh"]
-    };
+    let names: &[&str] = if cfg!(windows) { &["ssh.exe", "ssh"] } else { &["ssh"] };
 
     if let Some(path_env) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_env) {
@@ -602,6 +593,9 @@ pub async fn start_tunnel(
     provider: Option<TunnelProvider>,
 ) -> Result<TunnelInfo> {
     let project = state.store.get(&project_id)?;
+    if state.runtime.managed_ports().get(&project.port) != Some(&project_id) {
+        return Err(AppError::msg("Only a running PortDock project can be shared"));
+    }
     state
         .tunnels
         .start(project.id, project.port, provider.unwrap_or_default())
@@ -609,10 +603,7 @@ pub async fn start_tunnel(
 }
 
 #[tauri::command]
-pub async fn recheck_tunnel(
-    state: State<'_, AppState>,
-    project_id: String,
-) -> Result<Option<TunnelInfo>> {
+pub async fn recheck_tunnel(state: State<'_, AppState>, project_id: String) -> Result<Option<TunnelInfo>> {
     state.tunnels.recheck(&project_id).await
 }
 
@@ -637,15 +628,9 @@ mod tests {
 
     #[test]
     fn ignores_non_trycloudflare_urls() {
-        assert_eq!(
-            extract_trycloudflare_url("INF Visit https://cloudflare.com/docs"),
-            None
-        );
+        assert_eq!(extract_trycloudflare_url("INF Visit https://cloudflare.com/docs"), None);
         assert_eq!(extract_trycloudflare_url("INF http://127.0.0.1:3000"), None);
-        assert_eq!(
-            extract_trycloudflare_url("INF https://.trycloudflare.com"),
-            None
-        );
+        assert_eq!(extract_trycloudflare_url("INF https://.trycloudflare.com"), None);
     }
 
     #[test]
@@ -656,10 +641,7 @@ mod tests {
             Some("https://c8e3f9a1b2d4e5.lhr.life")
         );
         let colored = "\x1b[32mhttps://a1b2c3.lhr.life\x1b[0m";
-        assert_eq!(
-            extract_lhr_url(colored).as_deref(),
-            Some("https://a1b2c3.lhr.life")
-        );
+        assert_eq!(extract_lhr_url(colored).as_deref(), Some("https://a1b2c3.lhr.life"));
     }
 
     #[test]
@@ -700,6 +682,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gateway_failure_is_not_ready() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut b = [0; 512];
+            let _ = s.read(&mut b).await;
+            s.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                .await
+                .unwrap()
+        });
+        let (ok, e) = check_url_reachable_with_timeout(&format!("http://{addr}"), Duration::from_secs(1)).await;
+        assert!(!ok && e.unwrap().contains("502"));
+    }
+    #[tokio::test]
     async fn reachability_check_detects_ok_and_closed_endpoints() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let ok_port = listener.local_addr().unwrap().port();
@@ -714,11 +711,8 @@ mod tests {
             }
         });
 
-        let (ok, err) = check_url_reachable_with_timeout(
-            &format!("http://127.0.0.1:{ok_port}"),
-            Duration::from_secs(2),
-        )
-        .await;
+        let (ok, err) =
+            check_url_reachable_with_timeout(&format!("http://127.0.0.1:{ok_port}"), Duration::from_secs(2)).await;
         assert!(ok, "expected reachable local server, got err: {err:?}");
         assert!(err.is_none());
 

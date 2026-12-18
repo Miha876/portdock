@@ -10,6 +10,7 @@ pub struct ProcInfo {
     pub name: String,
     pub exe: Option<PathBuf>,
     pub cwd: Option<PathBuf>,
+    pub started: u64,
     pub mem_bytes: u64,
 }
 
@@ -26,7 +27,10 @@ impl SharedSys {
             .with_cpu()
             .with_exe(UpdateKind::OnlyIfNotSet)
             .with_cwd(UpdateKind::OnlyIfNotSet);
-        self.0.lock().unwrap().refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        self.0
+            .lock()
+            .unwrap()
+            .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     }
 
     /// Snapshot of info for the given PIDs (after the last `refresh`).
@@ -41,6 +45,7 @@ impl SharedSys {
                         name: p.name().to_string_lossy().to_string(),
                         exe: p.exe().map(|e| e.to_path_buf()),
                         cwd: p.cwd().map(|e| e.to_path_buf()),
+                        started: p.start_time(),
                         mem_bytes: p.memory(),
                     },
                 ))

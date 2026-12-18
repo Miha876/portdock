@@ -296,7 +296,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       void s.stopProject(item.project.id);
     } else if (item.status === "external" && item.external) {
       const ext = item.external;
-      void s.stopExternalProcess(item.project.port, ext.pid).then(() => {
+      if (!window.confirm(ext.processName+" · Stop PID "+ext.pid+"?")) return;
+      void s.stopExternalProcess(item.project.port, ext.pid,ext.started).then(() => {
         s.toast(t("toastStoppedExternal", { port: item.project.port }));
       });
     } else {

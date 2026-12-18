@@ -63,8 +63,8 @@ interface Store {
   startProject: (id: string) => Promise<void>;
   stopProject: (id: string) => Promise<void>;
   restartProject: (id: string) => Promise<void>;
-  takeoverProject: (id: string) => Promise<void>;
-  stopExternalProcess: (port: number, pid: number) => Promise<void>;
+  takeoverProject: (id: string,pid:number,started:number) => Promise<void>;
+  stopExternalProcess: (port: number, pid: number, started:number) => Promise<void>;
   toggleProjectPin: (id: string) => Promise<void>;
   addStack: (draft: StackDraft) => Promise<Stack>;
   updateStack: (stack: Stack) => Promise<Stack>;
@@ -347,19 +347,19 @@ export const useStore = create<Store>((set, get) => {
         get().toast(errorMessage(e), "error");
       }
     },
-    async takeoverProject(id) {
+    async takeoverProject(id,pid,started) {
       setStatus(id, "starting");
       try {
-        await api.takeoverProject(id);
+        await api.takeoverProject(id,pid,started);
         await get().rescan();
       } catch (e) {
         setStatus(id, "stopped");
         get().toast(errorMessage(e), "error");
       }
     },
-    async stopExternalProcess(port, pid) {
+    async stopExternalProcess(port, pid,started) {
       await guard(async () => {
-        await api.killPortProcess(port, pid);
+        await api.killPortProcess(port, pid,started);
         await get().rescan();
       });
     },

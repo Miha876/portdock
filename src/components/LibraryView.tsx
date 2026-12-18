@@ -1,3 +1,4 @@
+import { ImportProjects, StackLogs } from "./Workspace";
 import { List, LayoutGrid, Check, Layers, Pencil, Play, Plus, Search, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -142,10 +143,10 @@ function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void
     try {
       if (anyActive) {
         await stopStack(stack.id);
-        toast(t("stackToastStopped", { name: stack.name }));
+
       } else {
         await startStack(stack.id);
-        toast(t("stackToastStarted", { name: stack.name }));
+
       }
     } finally {
       setBusy(false);
@@ -187,7 +188,7 @@ function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <button
+        <StackLogs stack={stack}/><button
           type="button"
           className={`btn btn-sm ${anyActive ? "" : "btn-primary"}`}
           disabled={busy || total === 0}
@@ -310,7 +311,7 @@ export function LibraryView() {
           </button>
           </>
         )}
-        <button className="btn btn-primary btn-lg" onClick={() => openPanel({ mode: "add" })}>
+        <ImportProjects/><button className="btn btn-primary btn-lg" onClick={() => openPanel({ mode: "add" })}>
           <Plus size={15} strokeWidth={2.2} /> {t("addProject")} <kbd>Ctrl N</kbd>
         </button>
       </header>

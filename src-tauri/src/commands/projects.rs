@@ -204,11 +204,7 @@ pub fn validate_safe_delete_path(path: &Path) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn delete_project_from_disk(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<()> {
+pub async fn delete_project_from_disk(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
     let project = state.store.get(&id)?;
     let path = PathBuf::from(&project.path);
     validate_safe_delete_path(&path)?;
@@ -216,11 +212,6 @@ pub async fn delete_project_from_disk(
     state.runtime.stop(&id).await?;
     // Give Windows a brief moment to release open handles from the stopped process tree.
     tokio::time::sleep(Duration::from_millis(300)).await;
-
-    state.store.delete(&id)?;
-    state.thumbs.remove(&id);
-    state.runtime.clear_logs(&id);
-    crate::tray::refresh(&app);
 
     if path.exists() {
         let path_for_trash = path.clone();
@@ -230,15 +221,25 @@ pub async fn delete_project_from_disk(
             .map_err(|e| AppError::msg(format!("Failed to move folder to Recycle Bin: {e}")))?;
     }
 
+    state.store.delete(&id)?;
+    state.thumbs.remove(&id);
+    state.runtime.clear_logs(&id);
+    crate::tray::refresh(&app);
     Ok(())
 }
 
 /// First port >= `from` that nobody listens on and no saved project claims.
 pub fn find_free_port(state: &AppState, from: u16) -> Result<u16> {
-    let busy: std::collections::HashSet<u16> = platform::listeners()?.into_iter().map(|l| l.port).collect();
+    let busy: std::collections::HashSet<u16> = platform::listeners()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|l| l.port)
+        .collect();
     let claimed: std::collections::HashSet<u16> = state.store.projects().iter().map(|p| p.port).collect();
     (from.max(1024)..=from.saturating_add(500).max(1524))
-        .find(|p| !busy.contains(p) && !claimed.contains(p))
+        .find(|p| {
+            !busy.contains(p) && !claimed.contains(p) && std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok()
+        })
         .ok_or_else(|| AppError::msg("No free port found near the requested one"))
 }
 
@@ -269,7 +270,11 @@ pub fn draft_from_detection(path: String, d: StackDetection, port: u16, name: Op
         name: name.unwrap_or(d.name),
         path,
         kind: d.kind,
-        command: if d.kind == ProjectKind::Static { None } else { d.suggested_command },
+        command: if d.kind == ProjectKind::Static {
+            None
+        } else {
+            d.suggested_command
+        },
         port,
         env: Default::default(),
         port_env_var: d.port_env_var,
@@ -351,5 +356,3 @@ mod tests {
         assert!(res.is_ok(), "expected temp project dir to be allowed, got: {res:?}");
     }
 }
-
-

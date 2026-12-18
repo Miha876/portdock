@@ -22,6 +22,9 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
     (stack?.projectIds ?? []).filter((id) => projects.some((p) => p.id === id)),
   );
   const [sequential, setSequential] = useState<boolean>(stack?.sequential ?? false);
+  const ru=useT().lang==="ru";
+  const [checks,change]=useState<Record<string,string>>(stack?.checks??{});
+  const [failure,policy]=useState(stack?.failure||"stop");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,10 +82,10 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
     try {
       const trimmed = name.trim();
       if (stack) {
-        await updateStack({ id: stack.id, name: trimmed, projectIds: selected, sequential });
+        await updateStack({ id: stack.id, name: trimmed, projectIds: selected, sequential, checks: Object.fromEntries(Object.entries(checks).filter(([id])=>selected.includes(id))), failure });
         toast(t("stackToastSaved", { name: trimmed }));
       } else {
-        await addStack({ name: trimmed, projectIds: selected, sequential });
+        await addStack({ name: trimmed, projectIds: selected, sequential, checks: Object.fromEntries(Object.entries(checks).filter(([id])=>selected.includes(id))), failure });
         toast(t("stackToastCreated", { name: trimmed }));
       }
       onClose();
@@ -243,6 +246,16 @@ export function StackModal({ stack, onClose }: { stack?: Stack | null; onClose: 
           />
         </div>
 
+        {sequential&&<div className="grid gap-2">
+        {selected.map((id,i)=><label key={id} className="flex gap-2 items-center">
+        <span className="flex-1 truncate">{i+1}. {projects.find(p=>p.id===id)?.name}</span>
+        <input style={{width:"48%"}} className="input" list="pd-checks" placeholder={i===selected.length-1?"—":"http"} value={checks[id]??""} pattern="http|tcp|process|/.*" onChange={e=>{const next={...checks};if(e.target.value)next[id]=e.target.value;else delete next[id];change(next)}}/></label>)}
+        <datalist id="pd-checks">{["process","tcp","http","/health"].map(v=><option key={v} value={v}/>)}</datalist>
+        <small>{ru?"process, tcp, http или путь вида /health (2xx). Таймаут 25 с.":"process, tcp, http or a /health path (2xx). 25s timeout."}</small>
+        <select className="input" value={failure} onChange={e=>policy(e.target.value)}>
+        <option value="stop">{ru?"При ошибке остановить запуск":"Stop on failure"}</option>
+        <option value="rollback">{ru?"Откатить новые запуски":"Roll back new starts"}</option>
+        <option value="continue">{ru?"Продолжить при ошибке":"Continue on failure"}</option></select></div>}
         <div className="flex items-center justify-end gap-2 pt-1">
           {stack && (
             <div className="mr-auto">

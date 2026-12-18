@@ -14,7 +14,7 @@ import { Segmented } from "./ui";
 const WINGET_CMD = "winget install Cloudflare.cloudflared";
 
 export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const toast = useStore((s) => s.toast);
   const [tab, setTab] = useState<"lan" | "internet">("lan");
   const [lan, setLan] = useState<string | null | undefined>(undefined); // undefined = loading
@@ -120,6 +120,7 @@ export function QrModal({ p, onClose }: { p: Project; onClose: () => void }) {
   };
 
   const handleStartTunnel = async (targetProvider: TunnelProvider = provider) => {
+    if (!window.confirm(lang === "ru" ? "Открыть доступ из интернета? По ссылке будут доступны все маршруты сервера, включая API и отладочные страницы. Проверь файлы и секреты." : "Share this server publicly? All routes including API and debug pages may become reachable. Check files and secrets first.")) return;
     setProvider(targetProvider);
     setTunnelBusy("starting");
     setTunnelErr(null);

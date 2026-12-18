@@ -1,6 +1,6 @@
 [package]
 name = "portdock"
-version = "0.8.0"
+version = "1.0.0-beta.1"
 description = "Lightweight local port manager and visual launcher for web projects"
 authors = ["Miha876"]
 license = "GPL-3.0-only"
@@ -23,11 +23,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time", "sync", "net"] }
 sysinfo = "0.37"
+hyper = { version = "1", features = ["client","http1"] }
+hyper-util = {version="0.1",features=["tokio"]}
 axum = "0.8"
 tower-http = { version = "0.6", features = ["fs"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+percent-encoding = "2"
 regex = "1"
 trash = "5"
 

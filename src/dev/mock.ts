@@ -79,7 +79,7 @@ const R = (
   httpStatus: number | null = isWeb ? 200 : null,
   exe = `C:\\Program Files\\${processName}\\${processName}.exe`,
 ): RadarEntry => ({
-  port, pid, processName, exePath: exe, cwd: null, memBytes: mem * 1048576,
+  port, pid, started: 1, address:"127.0.0.1", processName, exePath: exe, cwd: null, memBytes: mem * 1048576,
   isWeb, isWebProject, isDevRuntime: /node|python|portdock|uvicorn/i.test(processName),
   httpStatus, contentType: isWebProject ? "text/html" : null, title, managedBy,
 });
@@ -106,6 +106,16 @@ export function installMock() {
     (cmd, args) => {
       const a = (args ?? {}) as Record<string, any>;
       switch (cmd) {
+        case "discover_projects": return {stack:"Storefront",truncated:false,services:[
+          {draft:P("","catalog-api","C:/demo/catalog","python","python -m uvicorn main:app --port {PORT}",8001),check:"/health"},
+          {draft:P("","storefront","C:/demo/shop","node","npm run dev -- --port {PORT}",5174),check:"http"}]};
+        case "import_plan": {
+          const ids=a.plan.services.map((s:any)=>{const p={...s.draft,id:crypto.randomUUID()}; projects.push(p);return p.id;});
+          if(a.plan.stack)stacks.push({id:crypto.randomUUID(),name:a.plan.stack,sequential:true,projectIds:ids});return null;
+        }
+        case "project_branch":return a.id==="b"?"":"main";
+        case "inspect_project": return {branch:"main",ahead:1,changes:2,last:"cf9321e Update product filters",remote:null,warnings:[],free:null};
+        case "project_domain": return "http://"+projects.find(p=>p.id===a.id)?.name+".localhost";
         case "list_projects": return projects;
         case "list_stacks": return stacks;
         case "add_stack": {
@@ -113,7 +123,7 @@ export function installMock() {
             id: crypto.randomUUID(),
             name: String(a.draft?.name ?? "").trim(),
             projectIds: [...(a.draft?.projectIds ?? [])],
-            sequential: Boolean(a.draft?.sequential),
+            sequential: Boolean(a.draft?.sequential),checks:a.draft?.checks,failure:a.draft?.failure,
           };
           stacks.push(s);
           return s;

@@ -84,11 +84,7 @@ impl Runtime {
         Self::with_startup_timeout(emitter, sys, STARTUP_HTTP_TIMEOUT)
     }
 
-    pub fn with_startup_timeout(
-        emitter: Emitter,
-        sys: Arc<SharedSys>,
-        startup_timeout: Duration,
-    ) -> Arc<Self> {
+    pub fn with_startup_timeout(emitter: Emitter, sys: Arc<SharedSys>, startup_timeout: Duration) -> Arc<Self> {
         let (log_tx, mut rx) = mpsc::unbounded_channel::<LogLine>();
         let rt = Arc::new(Self {
             emitter,
@@ -128,11 +124,21 @@ impl Runtime {
     }
 
     fn log(&self, id: &str, stream: &'static str, text: impl Into<String>) {
-        let _ = self.log_tx.send(LogLine { id: id.into(), stream, ts: now_ms(), text: text.into() });
+        let _ = self.log_tx.send(LogLine {
+            id: id.into(),
+            stream,
+            ts: now_ms(),
+            text: text.into(),
+        });
     }
 
     pub fn logs(&self, id: &str) -> Vec<LogLine> {
-        self.logs.lock().unwrap().get(id).map(|q| q.iter().cloned().collect()).unwrap_or_default()
+        self.logs
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|q| q.iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     pub fn clear_logs(&self, id: &str) {
@@ -141,7 +147,12 @@ impl Runtime {
 
     /// port -> project id for everything currently running under PortDock.
     pub fn managed_ports(&self) -> HashMap<u16, String> {
-        self.entries.lock().unwrap().iter().map(|(id, e)| (e.port, id.clone())).collect()
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, e)| (e.port, id.clone()))
+            .collect()
     }
 
     pub fn is_active(&self, id: &str) -> bool {
@@ -149,7 +160,15 @@ impl Runtime {
     }
 
     fn emit_status(&self, id: &str, status: Status, pid: Option<u32>, port: u16) {
-        let info = RuntimeInfo { id: id.into(), status, pid, port, uptime_secs: 0, cpu: 0.0, mem_bytes: 0 };
+        let info = RuntimeInfo {
+            id: id.into(),
+            status,
+            pid,
+            port,
+            uptime_secs: 0,
+            cpu: 0.0,
+            mem_bytes: 0,
+        };
         emit(&self.emitter, "runtime://status", &info);
     }
 
@@ -157,11 +176,18 @@ impl Runtime {
         if self.is_active(&p.id) {
             return Err(AppError::msg(format!("'{}' is already running", p.name)));
         }
-        let busy = tauri::async_runtime::spawn_blocking(platform::listeners)
-            .await
-            .map_err(|e| AppError::msg(e.to_string()))??;
-        if busy.iter().any(|l| l.port == p.port) {
-            return Err(AppError::msg(format!("Port {} is already in use by another process", p.port)));
+        let port = p.port;
+        let busy = tauri::async_runtime::spawn_blocking(move || match platform::listeners() {
+            Ok(list) => list.iter().any(|l| l.port == port),
+            Err(_) => std::net::TcpListener::bind(("127.0.0.1", port)).is_err(),
+        })
+        .await
+        .map_err(|e| AppError::msg(e.to_string()))?;
+        if busy {
+            return Err(AppError::msg(format!(
+                "Port {} is already in use by another process",
+                p.port
+            )));
         }
         let gen = self.gen.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -170,11 +196,27 @@ impl Runtime {
             let host = if p.lan_access { "0.0.0.0" } else { "127.0.0.1" };
             self.entries.lock().unwrap().insert(
                 p.id.clone(),
-                Entry { gen, status: Status::Running, pid: None, port: p.port, started: Instant::now(), stopping: false, kind: Kind::Static(handle) },
+                Entry {
+                    gen,
+                    status: Status::Running,
+                    pid: None,
+                    port: p.port,
+                    started: Instant::now(),
+                    stopping: false,
+                    kind: Kind::Static(handle),
+                },
             );
-            self.log(&p.id, "system", format!("[portdock] serving {} on http://{host}:{}", p.path, p.port));
+            self.log(
+                &p.id,
+                "system",
+                format!("[portdock] serving {} on http://{host}:{}", p.path, p.port),
+            );
             self.emit_status(&p.id, Status::Running, None, p.port);
-            emit(&self.emitter, "runtime://ready", &serde_json::json!({ "id": p.id, "port": p.port }));
+            emit(
+                &self.emitter,
+                "runtime://ready",
+                &serde_json::json!({ "id": p.id, "port": p.port }),
+            );
             return Ok(());
         }
 
@@ -186,16 +228,25 @@ impl Runtime {
         let cmdline = template.replace("{PORT}", &p.port.to_string());
 
         let mut cmd = platform::shell_command(&cmdline);
-        cmd.current_dir(&p.path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.current_dir(&p.path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         if !p.port_env_var.trim().is_empty() {
             cmd.env(p.port_env_var.trim(), p.port.to_string());
         }
         cmd.envs(&p.env);
-        let mut child = cmd.spawn().map_err(|e| AppError::msg(format!("Failed to start '{cmdline}': {e}")))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AppError::msg(format!("Failed to start '{cmdline}': {e}")))?;
         let pid = child.id().ok_or_else(|| AppError::msg("Process exited immediately"))?;
         platform::bind_to_app_lifetime(pid);
 
-        self.log(&p.id, "system", format!("[portdock] $ {cmdline}  (pid {pid}, port {})", p.port));
+        self.log(
+            &p.id,
+            "system",
+            format!("[portdock] $ {cmdline}  (pid {pid}, port {})", p.port),
+        );
         if let Some(o) = child.stdout.take() {
             self.pipe(o, p.id.clone(), "stdout");
         }
@@ -204,7 +255,15 @@ impl Runtime {
         }
         self.entries.lock().unwrap().insert(
             p.id.clone(),
-            Entry { gen, status: Status::Starting, pid: Some(pid), port: p.port, started: Instant::now(), stopping: false, kind: Kind::Process },
+            Entry {
+                gen,
+                status: Status::Starting,
+                pid: Some(pid),
+                port: p.port,
+                started: Instant::now(),
+                stopping: false,
+                kind: Kind::Process,
+            },
         );
         self.emit_status(&p.id, Status::Starting, Some(pid), p.port);
 
@@ -225,9 +284,7 @@ impl Runtime {
                 if !me.is_gen(&id, gen) {
                     return;
                 }
-                if probe::probe("127.0.0.1", port).await.is_some()
-                    || probe::probe("[::1]", port).await.is_some()
-                {
+                if probe::probe("127.0.0.1", port).await.is_some() || probe::probe("[::1]", port).await.is_some() {
                     me.set_running(&id, gen);
                     return;
                 }
@@ -242,9 +299,7 @@ impl Runtime {
                 if !me.is_gen(&id, gen) {
                     return;
                 }
-                if probe::probe("127.0.0.1", port).await.is_some()
-                    || probe::probe("[::1]", port).await.is_some()
-                {
+                if probe::probe("127.0.0.1", port).await.is_some() || probe::probe("[::1]", port).await.is_some() {
                     me.set_running(&id, gen);
                     return;
                 }
@@ -264,7 +319,12 @@ impl Runtime {
                     Ok(0) | Err(_) => break,
                     Ok(_) => {
                         let text = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
-                        let _ = tx.send(LogLine { id: id.clone(), stream, ts: now_ms(), text });
+                        let _ = tx.send(LogLine {
+                            id: id.clone(),
+                            stream,
+                            ts: now_ms(),
+                            text,
+                        });
                     }
                 }
             }
@@ -272,7 +332,12 @@ impl Runtime {
     }
 
     fn is_gen(&self, id: &str, gen: u64) -> bool {
-        self.entries.lock().unwrap().get(id).map(|e| e.gen == gen).unwrap_or(false)
+        self.entries
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|e| e.gen == gen)
+            .unwrap_or(false)
     }
 
     fn set_no_http(&self, id: &str, gen: u64, timeout: Duration) {
@@ -298,23 +363,44 @@ impl Runtime {
     fn set_running(&self, id: &str, gen: u64) {
         let (pid, port) = {
             let mut g = self.entries.lock().unwrap();
-            let Some(e) = g.get_mut(id).filter(|e| e.gen == gen) else { return };
+            let Some(e) = g.get_mut(id).filter(|e| e.gen == gen) else {
+                return;
+            };
             e.status = Status::Running;
             (e.pid, e.port)
         };
         self.log(id, "system", format!("[portdock] ready on http://localhost:{port}"));
         self.emit_status(id, Status::Running, pid, port);
-        emit(&self.emitter, "runtime://ready", &serde_json::json!({ "id": id, "port": port }));
+        emit(
+            &self.emitter,
+            "runtime://ready",
+            &serde_json::json!({ "id": id, "port": port }),
+        );
     }
 
     fn finish(&self, id: &str, gen: u64, code: Option<i32>) {
         let removed = {
             let mut g = self.entries.lock().unwrap();
-            if g.get(id).map(|e| e.gen) == Some(gen) { g.remove(id) } else { None }
+            if g.get(id).map(|e| e.gen) == Some(gen) {
+                g.remove(id)
+            } else {
+                None
+            }
         };
         let Some(e) = removed else { return };
-        let status = if e.stopping || code == Some(0) { Status::Stopped } else { Status::Error };
-        self.log(id, "system", format!("[portdock] process exited (code {})", code.map(|c| c.to_string()).unwrap_or("?".into())));
+        let status = if e.stopping || code == Some(0) {
+            Status::Stopped
+        } else {
+            Status::Error
+        };
+        self.log(
+            id,
+            "system",
+            format!(
+                "[portdock] process exited (code {})",
+                code.map(|c| c.to_string()).unwrap_or("?".into())
+            ),
+        );
         self.emit_status(id, status, None, e.port);
     }
 
@@ -327,7 +413,10 @@ impl Runtime {
         };
         if is_static {
             let removed = self.entries.lock().unwrap().remove(id);
-            if let Some(Entry { kind: Kind::Static(h), .. }) = removed {
+            if let Some(Entry {
+                kind: Kind::Static(h), ..
+            }) = removed
+            {
                 h.abort();
             }
             self.log(id, "system", "[portdock] static server stopped");
@@ -425,7 +514,10 @@ mod tests {
     fn make() -> (Arc<Runtime>, Events) {
         let ev: Events = Arc::new(Mutex::new(vec![]));
         let e2 = ev.clone();
-        let rt = Runtime::new(Arc::new(move |n, v| e2.lock().unwrap().push((n.to_string(), v))), Arc::new(SharedSys::new()));
+        let rt = Runtime::new(
+            Arc::new(move |n, v| e2.lock().unwrap().push((n.to_string(), v))),
+            Arc::new(SharedSys::new()),
+        );
         (rt, ev)
     }
 
@@ -471,7 +563,7 @@ mod tests {
     }
 
     fn port_is_free(port: u16) -> bool {
-        !platform::listeners().unwrap().iter().any(|l| l.port == port)
+        std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
     }
 
     const SERVER_JS: &str = "const http=require('http');http.createServer((q,s)=>s.end('<title>Node OK</title>')).listen(process.env.PORT,()=>console.log('listening on '+process.env.PORT));";
@@ -484,14 +576,26 @@ mod tests {
         let p = project(&dir, ProjectKind::Static, None, port);
         rt.start(&p).await.unwrap();
         assert!(rt.start(&p).await.is_err(), "double start must fail");
-        let r = probe::probe("127.0.0.1", port).await.expect("static server should answer");
+        let r = probe::probe("127.0.0.1", port)
+            .await
+            .expect("static server should answer");
         assert_eq!(r.title.as_deref(), Some("Static OK"));
         assert!(
-            wait_for(|| rt.logs(&p.id).iter().any(|l| l.text.contains(&format!("http://127.0.0.1:{port}"))), 3).await,
+            wait_for(
+                || rt
+                    .logs(&p.id)
+                    .iter()
+                    .any(|l| l.text.contains(&format!("http://127.0.0.1:{port}"))),
+                3
+            )
+            .await,
             "default static server should bind to 127.0.0.1"
         );
         rt.stop(&p.id).await.unwrap();
-        assert!(wait_for(|| port_is_free(port), 5).await, "port should be released after stop");
+        assert!(
+            wait_for(|| port_is_free(port), 5).await,
+            "port should be released after stop"
+        );
         assert!(!rt.is_active(&p.id));
     }
 
@@ -503,19 +607,30 @@ mod tests {
         let p = project(&dir, ProjectKind::Node, Some("node server.js"), port);
         rt.start(&p).await.unwrap();
 
-        assert!(wait_for(|| rt.snapshot_status(&p.id) == Some(Status::Running), 20).await, "should become running");
-        let r = probe::probe("127.0.0.1", port).await.expect("node server should answer");
+        assert!(
+            wait_for(|| rt.snapshot_status(&p.id) == Some(Status::Running), 20).await,
+            "should become running"
+        );
+        let r = probe::probe("127.0.0.1", port)
+            .await
+            .expect("node server should answer");
         assert_eq!(r.title.as_deref(), Some("Node OK"));
         assert_eq!(rt.managed_ports().get(&port), Some(&p.id));
 
         let snap = rt.snapshot(true).await;
         assert!(snap[0].mem_bytes > 0, "tree memory should be reported");
 
-        assert!(wait_for(|| rt.logs(&p.id).iter().any(|l| l.text.contains("listening on")), 5).await, "stdout should be captured");
+        assert!(
+            wait_for(|| rt.logs(&p.id).iter().any(|l| l.text.contains("listening on")), 5).await,
+            "stdout should be captured"
+        );
         assert!(events.lock().unwrap().iter().any(|(n, _)| n == "log://batch"));
 
         rt.stop(&p.id).await.unwrap();
-        assert!(wait_for(|| port_is_free(port), 5).await, "node child must die with the cmd tree");
+        assert!(
+            wait_for(|| port_is_free(port), 5).await,
+            "node child must die with the cmd tree"
+        );
         assert!(rt.managed_ports().is_empty());
     }
 
@@ -526,8 +641,24 @@ mod tests {
         let p = project(&dir, ProjectKind::Node, Some("node boom.js"), free_port());
         rt.start(&p).await.unwrap();
         assert!(wait_for(|| !rt.is_active(&p.id), 10).await);
-        assert!(wait_for(|| events.lock().unwrap().iter().any(|(n, v)| n == "runtime://status" && v["status"] == "error"), 3).await);
-        assert!(wait_for(|| rt.logs(&p.id).iter().any(|l| l.stream == "stderr" && l.text == "boom"), 3).await);
+        assert!(
+            wait_for(
+                || events
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|(n, v)| n == "runtime://status" && v["status"] == "error"),
+                3
+            )
+            .await
+        );
+        assert!(
+            wait_for(
+                || rt.logs(&p.id).iter().any(|l| l.stream == "stderr" && l.text == "boom"),
+                3
+            )
+            .await
+        );
     }
 
     #[tokio::test]
@@ -537,7 +668,10 @@ mod tests {
         let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let busy = held.local_addr().unwrap().port();
         assert!(rt.start(&project(&dir, ProjectKind::Static, None, busy)).await.is_err());
-        assert!(rt.start(&project(&dir, ProjectKind::Node, None, free_port())).await.is_err());
+        assert!(rt
+            .start(&project(&dir, ProjectKind::Node, None, free_port()))
+            .await
+            .is_err());
     }
 
     #[tokio::test]
@@ -552,11 +686,13 @@ mod tests {
         assert!(wait_for(|| port_is_free(port), 5).await);
         let evs = events.lock().unwrap();
         assert!(
-            evs.iter().any(|(n, v)| n == "runtime://status" && v["id"] == p.id && v["status"] == "stopped"),
+            evs.iter()
+                .any(|(n, v)| n == "runtime://status" && v["id"] == p.id && v["status"] == "stopped"),
             "stop_all_blocking must emit runtime://status stopped"
         );
         assert!(
-            evs.iter().any(|(n, v)| n == "runtime://changed" && v.as_array().map(|a| a.is_empty()).unwrap_or(false)),
+            evs.iter()
+                .any(|(n, v)| n == "runtime://changed" && v.as_array().map(|a| a.is_empty()).unwrap_or(false)),
             "stop_all_blocking must emit runtime://changed snapshot"
         );
     }
@@ -596,4 +732,3 @@ mod tests {
         }
     }
 }
-

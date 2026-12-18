@@ -801,3 +801,19 @@ select.input { appearance: none; padding-right: 28px; background-image: url("dat
 [data-theme=dark] .log{background:#10141c;color:#e0e7f2}
 [data-theme=dark] .thumb{border-color:#ffffff20}
 @media(max-width:1100px){.glass-theme.icon-btn{margin-left:-5px}}
+
+.pd-dialog{position:fixed;inset:0;margin:auto;background:var(--panel);color:var(--text);border:1px solid var(--rim);border-radius:22px;box-shadow:var(--shadow-pop);width:min(720px,94vw);max-height:86vh;padding:22px;overflow:auto;overflow-wrap:anywhere}
+.pd-dialog::backdrop{background:#060c194d;backdrop-filter:blur(8px)}
+.pd-dialog>*+*{margin-top:14px}.pd-dialog header,.pd-dialog h3,.pd-import{display:flex;align-items:center;gap:12px}
+.pd-dialog header{justify-content:space-between;font-size:19px;font-weight:650}
+.pd-import{border-top:1px solid var(--line);padding-top:12px}
+.pd-import span{min-width:0;display:grid;gap:4px}.pd-dialog small{color:var(--faint)}
+.pd-dialog code,.pd-logs{display:block;background:var(--bg);border-radius:12px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 "JetBrains Mono",Consolas,monospace}
+.pd-logs{height:48vh;overflow:auto;user-select:text}
+.stack-modal{max-height:90vh;overflow:auto}
+.dock-head kbd{display:none}
+@media(max-width:1220px){.dock-head>label .input{width:174px!important}.dock-head .btn-lg{padding-inline:11px}}
+@media(max-width:1100px){.dock-head>label .input{width:100%!important}}
+
+.pd-branch{color:var(--muted);margin-right:9px;font-weight:600}.pd-dialog select option,.stack-modal select option{background:var(--panel)}
+@media (max-width:1180px){.dock-head>label .input{width:160px!important}.dock-head{gap:7px}.dock-head .btn-lg{padding-inline:10px}}

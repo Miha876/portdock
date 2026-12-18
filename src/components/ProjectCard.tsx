@@ -1,3 +1,4 @@
+import { ProjectTools } from "./Workspace";
 import {
   ArrowRightLeft, Code2, ExternalLink, FolderOpen, ImageOff, MoreHorizontal, Pencil, Pin, Play, QrCode, RotateCw, Square, SquareTerminal, Terminal,
 } from "lucide-react";
@@ -69,6 +70,8 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
       : undefined,
   );
   const busy = useStore((s) => s.thumbBusy[p.id]);
+  const [branch,setBranch]=useState("");
+  useEffect(()=>{let mounted=true; api.projectBranch(p.id).then(name=>{if(mounted)setBranch(name)}).catch(()=>{});return ()=>{mounted=false}},[p.id,p.path,rt?.status]);
   const [qrOpen, setQrOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -133,7 +136,7 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
           <h3 className="card-name m-0 min-w-0 flex-1" title={p.name}>{p.name}</h3>
           <span className="shrink-0 text-[11.5px] text-muted">{kindLabel(p.kind)}</span>
         </div>
-        <div className="card-sub mono" title={p.path}>{shortPath(p.path, 3)}</div>
+        <div className="card-sub mono" title={p.path}>{branch&&<span className="pd-branch" title={branch}>⑂ {branch}</span>}{shortPath(p.path, 3)}</div>
         <div className="stats mono">
           {status === "running" && rt ? (
             <>
@@ -195,14 +198,14 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
                 armedLabel={lang === "ru" ? "Завершить PID " + external.pid + "?" : "Stop PID " + external.pid + "?"}
                 onConfirm={() => {
                   toast(t("toastTakeoverStarted", { name: p.name, port: p.port }));
-                  takeoverProject(p.id);
+                  takeoverProject(p.id,external.pid,external.started);
                 }} />
               <ConfirmButton
                 small
                 label={t("btnStopExternal")}
                 armedLabel={t("btnStopExternalConfirm")}
                 onConfirm={async () => {
-                  await stopExternalProcess(p.port, external.pid);
+                  await stopExternalProcess(p.port, external.pid,external.started);
                   toast(t("toastStoppedExternal", { port: p.port }));
                 }}
               />
@@ -213,7 +216,7 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
             </button>
           )}
         </div>
-        <div className="card-actions">
+        <div className="card-actions"><ProjectTools p={p}/>
           <button className="icon-btn" title={t("tipConsole")} aria-label={t("tipConsole")} onClick={() => openConsole(p.id)}>
             <Terminal size={15} />
           </button>
