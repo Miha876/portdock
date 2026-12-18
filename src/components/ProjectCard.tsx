@@ -61,7 +61,7 @@ function Thumb({
 }
 
 export function ProjectCard({ p, index }: { p: Project; index: number }) {
-  const { t, kindLabel } = useT();
+  const { t, kindLabel, statusLabel, lang } = useT();
   const rt = useStore((s) => s.runtime[p.id]);
   const external = useStore((s) =>
     !isActive(s.runtime[p.id]?.status)
@@ -164,6 +164,10 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
           )}
         </div>
       </div>
+      <div className="dock-port">
+        <code>:{p.port}</code>
+        <span><i className={"dot dot-" + status} />{statusLabel(status)}</span>
+      </div>
       <div className="card-foot">
         <div className="card-foot-primary">
           {status === "starting" ? (
@@ -185,16 +189,14 @@ export function ProjectCard({ p, index }: { p: Project; index: number }) {
             </button>
           ) : status === "external" && external ? (
             <div className="flex items-center gap-1.5" key="external">
-              <button
-                className="btn btn-sm btn-primary swap"
-                title={t("btnTakeoverTitle")}
-                onClick={() => {
+              <ConfirmButton small key={external.pid}
+                icon={<ArrowRightLeft size={12} />}
+                label={t("btnTakeover")}
+                armedLabel={lang === "ru" ? "Завершить PID " + external.pid + "?" : "Stop PID " + external.pid + "?"}
+                onConfirm={() => {
                   toast(t("toastTakeoverStarted", { name: p.name, port: p.port }));
                   takeoverProject(p.id);
-                }}
-              >
-                <ArrowRightLeft size={12} /> {t("btnTakeover")}
-              </button>
+                }} />
               <ConfirmButton
                 small
                 label={t("btnStopExternal")}
