@@ -169,6 +169,7 @@ function StackCard({ stack, onEdit }: { stack: Stack; onEdit: (s: Stack) => void
       data-state={allActive ? "running" : anyActive ? "partial" : "stopped"}
       title={memberNames || t("stackEmptyProjectsHint")}
     >
+      <span className="glass-stack"><Layers size={21}/></span>
       <span
         className={`dot ${allActive ? "dot-running" : anyActive ? "dot-starting" : ""}`}
         aria-hidden="true"
@@ -242,7 +243,7 @@ export function LibraryView() {
   const consoleHeight = useStore((s) => s.consoleHeight);
   const { lang } = useT();
   const ru = lang === "ru";
-  const [rows, setRows] = useState(() => localStorage.getItem("pd.layout") !== "tiles");
+  const [rows, setRows] = useState(() => localStorage.getItem("pd.layout") === "rows");
   const [scope, setScope] = useState<"all" | "active" | "pinned">("all");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<ProjectKind | null>(null);
@@ -320,7 +321,7 @@ export function LibraryView() {
           <>
             {stacks.length > 0 && (
               <section className="stacks-section" aria-label={t("stacksSectionTitle")}>
-                <div className="stacks-head">
+                <div className="stacks-head sr-only">
                   <Layers size={13} aria-hidden="true" />
                   <span>{t("stacksSectionTitle")}</span>
                 </div>

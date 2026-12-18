@@ -9,8 +9,8 @@ const P = (id: string, name: string, path: string, kind: Project["kind"], comman
 });
 
 const projects: Project[] = [
-  P("a", "northwind-dashboard", "C:\\dev\\work\\northwind-dashboard", "node", "npm run dev -- --port {PORT} --strictPort", 5173),
-  P("b", "marketing-site", "C:\\dev\\sites\\marketing-site", "static", null, 8080),
+  P("a", "northwind", "C:\\dev\\work\\northwind", "node", "npm run dev -- --port {PORT} --strictPort", 5173),
+  P("b", "studio-form", "C:\\dev\\sites\\studio-form", "static", null, 8080),
   P("c", "orders-api", "C:\\dev\\work\\orders-api", "python", "python -m uvicorn main:app --port {PORT}", 8000),
 ];
 
@@ -18,43 +18,35 @@ const stacks: Stack[] = [
   { id: "stack-1", name: "Fullstack", projectIds: ["c", "a"], sequential: true },
 ];
 
-function fakeSite(bg: string, accent: string, title: string, subtitle: string, dark = false): ThumbInfo["path"] {
-  const fg = dark ? "#e9edf2" : "#161d26";
-  const muted = dark ? "#8896a6" : "#647282";
-  const card = dark ? "#1a222c" : "#ffffff";
-  const border = dark ? "#283340" : "#e2e8f0";
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='800' viewBox='0 0 1280 800'>
-  <rect width='1280' height='800' fill='${bg}'/>
-  <rect width='1280' height='68' fill='${card}'/><line x1='0' y1='68' x2='1280' y2='68' stroke='${border}' stroke-width='2'/>
-  <rect x='48' y='23' width='22' height='22' rx='6' fill='${accent}'/>
-  <rect x='82' y='27' width='112' height='14' rx='5' fill='${fg}' opacity='.85'/>
-  <rect x='880' y='27' width='68' height='12' rx='6' fill='${muted}' opacity='.45'/>
-  <rect x='970' y='27' width='68' height='12' rx='6' fill='${muted}' opacity='.45'/>
-  <rect x='1064' y='18' width='168' height='32' rx='10' fill='${accent}'/>
-  <text x='48' y='188' font-family='Segoe UI,Arial,sans-serif' font-weight='700' font-size='56' fill='${fg}'>${title}</text>
-  <text x='48' y='236' font-family='Segoe UI,Arial,sans-serif' font-weight='400' font-size='26' fill='${muted}'>${subtitle}</text>
-  <rect x='48' y='284' width='170' height='44' rx='10' fill='${accent}'/>
-  <rect x='236' y='284' width='146' height='44' rx='10' fill='${card}' stroke='${border}' stroke-width='2'/>
-  <rect x='48' y='388' width='374' height='348' rx='16' fill='${card}' stroke='${border}' stroke-width='2'/>
-  <rect x='453' y='388' width='374' height='348' rx='16' fill='${card}' stroke='${border}' stroke-width='2'/>
-  <rect x='858' y='388' width='374' height='348' rx='16' fill='${card}' stroke='${border}' stroke-width='2'/>
-  <rect x='76' y='418' width='318' height='166' rx='10' fill='${accent}' opacity='.22'/>
-  <rect x='481' y='418' width='318' height='166' rx='10' fill='${accent}' opacity='.36'/>
-  <rect x='886' y='418' width='318' height='166' rx='10' fill='${accent}' opacity='.16'/>
-  <rect x='76' y='612' width='200' height='16' rx='6' fill='${fg}' opacity='.75'/>
-  <rect x='76' y='644' width='280' height='12' rx='6' fill='${muted}' opacity='.45'/>
-  <rect x='481' y='612' width='180' height='16' rx='6' fill='${fg}' opacity='.75'/>
-  <rect x='481' y='644' width='260' height='12' rx='6' fill='${muted}' opacity='.45'/>
-  <rect x='886' y='612' width='220' height='16' rx='6' fill='${fg}' opacity='.75'/>
-  <rect x='886' y='644' width='270' height='12' rx='6' fill='${muted}' opacity='.45'/>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+// Sample pages only. Real project screenshots come from the native thumbnail cache.
+function samplePage(content: string): string {
+  const page = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" font-family="Segoe UI, sans-serif">' + content + '</svg>';
+  return "data:image/svg+xml;utf8," + encodeURIComponent(page);
 }
-
+const analytics = samplePage(`
+  <defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#4f77ff" stop-opacity=".45"/><stop offset="1" stop-color="#4f77ff" stop-opacity="0"/></linearGradient></defs>
+  <rect width="640" height="400" fill="#121d35"/>
+  <g fill="#e1ecff"><text x="34" y="106" font-size="17">Total revenue</text><text x="32" y="155" font-size="46" font-weight="600">$48,260</text>
+  <text x="465" y="148" font-size="18" fill="#66e2c6">↗ 18.4%</text>
+  <text x="34" y="370" font-size="14" fill="#b0bed7" word-spacing="51">Mon Tue Wed Thu Fri Sat Sun</text></g>
+  <path d="M35 192H600M35 240H600M35 288H600M35 336H600" stroke="#293651"/>
+  <path id="curve" d="M35 306 Q64 275 85 290 T142 269 T196 258 T254 228 T318 255 T390 223 T462 231 T511 208 T601 175" fill="none" stroke="#78abff" stroke-width="5"/>
+  <path d="M35 306 Q64 275 85 290 T142 269 T196 258 T254 228 T318 255 T390 223 T462 231 T511 208 T601 175 V340 H35Z" fill="url(#wash)"/>`);
+const studio = samplePage(`
+  <rect width="640" height="400" fill="#f3e7d6"/>
+  <g fill="#27231f"><text x="34" y="110" font-size="15" letter-spacing="3">FORM STUDIO</text>
+  <text x="30" y="204" font-family="Georgia" font-size="74">Less,</text><text x="30" y="272" font-family="Georgia" font-size="74">better.</text>
+  <text x="34" y="351" font-size="16">Selected work  ↗</text></g>
+  <g transform="translate(475,207) rotate(25)">${Array.from({length:26},(_,i)=>'<ellipse rx="87" ry="144" transform="rotate('+i*5+')" fill="none" stroke="#bb5329" stroke-width="3"/>').join("")}</g>`);
+const docs = samplePage(`
+  <rect width="640" height="400" fill="#eef5f1"/>
+  <text x="32" y="116" font-size="40" font-weight="700" fill="#173c36">Orders API</text>
+  <text x="33" y="149" font-size="16" fill="#496862">OpenAPI 3.1   /   v2.0</text>
+  ${["GET   /orders","POST  /orders","GET   /orders/{id}"].map((item,i)=>'<g transform="translate(32,'+(183+i*61)+')"><rect width="575" height="50" rx="8" fill="white"/><rect width="80" height="50" rx="8" fill="'+(i===1?'#3577bd':'#158973')+'"/><text x="15" y="32" fill="white" font-size="18">'+item.split(" ")[0]+'</text><text x="100" y="32" font-family="monospace" font-size="18">'+item.slice(6)+'</text></g>').join("")}`);
 const thumbs: Record<string, ThumbInfo> = {
-  a: { id: "a", path: fakeSite("#0f1720", "#3b82f6", "Revenue overview", "React + Vite analytics workspace", true), ts: now },
-  b: { id: "b", path: fakeSite("#f6f3ed", "#d97706", "Ship local sites faster", "Zero-config static landing page", false), ts: now },
-  c: { id: "c", path: fakeSite("#101a1c", "#10b981", "Orders API v2", "FastAPI OpenAPI interactive docs", true), ts: now },
+  a: { id: "a", path: analytics, ts: now },
+  b: { id: "b", path: studio, ts: now },
+  c: { id: "c", path: docs, ts: now },
 };
 
 const runtime: Record<string, RuntimeInfo> = {
@@ -67,7 +59,7 @@ const L = (id: string, i: number, stream: LogLine["stream"], text: string): LogL
 const logs: Record<string, LogLine[]> = {
   a: [
     L("a", 0, "system", "[portdock] $ npm run dev -- --port 5173 --strictPort  (pid 18420, port 5173)"),
-    L("a", 1, "stdout", "> northwind-dashboard@1.4.0 dev"),
+    L("a", 1, "stdout", "> northwind@1.4.0 dev"),
     L("a", 2, "stdout", "> vite --port 5173 --strictPort"),
     L("a", 3, "stdout", ""),
     L("a", 4, "stdout", "  VITE v6.1.0  ready in 318 ms"),
@@ -77,7 +69,7 @@ const logs: Record<string, LogLine[]> = {
     L("a", 8, "stdout", "14:21:42 [vite] page reload src/App.tsx"),
   ],
   b: [
-    L("b", 0, "system", "[portdock] serving C:\\dev\\sites\\marketing-site on http://127.0.0.1:8080"),
+    L("b", 0, "system", "[portdock] serving C:\\dev\\sites\\studio-form on http://127.0.0.1:8080"),
   ],
 };
 
@@ -105,7 +97,7 @@ let radar: RadarEntry[] = [
 export function installMock() {
   let settings = {
     radarIntervalSecs: 3, minimizeToTray: true, autoThumbnail: true,
-    browserPath: null as string | null, theme: "dark" as "system" | "dark" | "light",
+    browserPath: null as string | null, theme: "light" as "system" | "dark" | "light",
     language: "system" as "system" | "ru" | "en", startMinimized: false, launchAtStartup: false,
     autoCheckUpdates: true,
   };
